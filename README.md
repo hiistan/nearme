@@ -1,4 +1,4 @@
-# Facebook Marketplace Clone – Complete Implementation Guide 📚
+# Near Me – Complete Implementation Guide 📚
 
 A production-ready, full-stack marketplace application that replicates Facebook Marketplace's core functionality with modern web technologies.
 
@@ -616,4 +616,4 @@ gtag('config', 'GA_MEASUREMENT_ID', {
 
 ---
 
-**Built with ❤️ by the Facebook Marketplace Clone Team**
+**Built with ❤️ by the Near Me Team**
