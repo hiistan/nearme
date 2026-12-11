@@ -5,13 +5,8 @@ import { onAuthStateChanged, type User } from 'firebase/auth'
 import { query, where, orderBy, collection, onSnapshot, doc, updateDoc, writeBatch } from 'firebase/firestore'
 import { useRouter } from 'next/navigation'
 import { auth, db } from '@/app/firebase'
-import { MarketplaceNav } from '@/components/marketplace-nav'
-import { MarketplaceBottomNav } from '@/components/marketplace-sidebar'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { Bell, MessageCircle, Heart, Eye, Package, Clock, X } from 'lucide-react'
+import { AppShell } from '@/components/app-shell'
+import { Icon, type IconName } from '@/components/nm-icons'
 import { format } from 'date-fns'
 import { formatTimestamp } from '@/lib/timestamp-utils'
 
@@ -238,181 +233,78 @@ export default function NotificationsPage() {
     router.push('/')
   }
 
-  const getNotificationIcon = (type: Notification['type']) => {
-    switch (type) {
-      case 'message':
-        return <MessageCircle className="h-5 w-5 text-blue-600" />
-      case 'favorite':
-        return <Heart className="h-5 w-5 text-red-600" />
-      case 'view':
-        return <Eye className="h-5 w-5 text-green-600" />
-      case 'sale':
-        return <Package className="h-5 w-5 text-purple-600" />
-      case 'system':
-        return <Bell className="h-5 w-5 text-gray-600" />
-      default:
-        return <Bell className="h-5 w-5 text-gray-600" />
-    }
+  const ICON: Record<Notification['type'], { icon: IconName; bg: string }> = {
+    message: { icon: 'chat', bg: 'var(--nm-sky)' },
+    favorite: { icon: 'heart', bg: 'var(--nm-peach)' },
+    view: { icon: 'search', bg: 'var(--nm-mint)' },
+    sale: { icon: 'check', bg: 'var(--nm-mint)' },
+    system: { icon: 'bell', bg: 'var(--nm-field)' },
   }
 
-  const getNotificationColor = (type: Notification['type']) => {
-    switch (type) {
-      case 'message':
-        return 'border-l-blue-500 bg-blue-50 dark:bg-blue-900/20'
-      case 'favorite':
-        return 'border-l-red-500 bg-red-50 dark:bg-red-900/20'
-      case 'view':
-        return 'border-l-green-500 bg-green-50 dark:bg-green-900/20'
-      case 'sale':
-        return 'border-l-purple-500 bg-purple-50 dark:bg-purple-900/20'
-      case 'system':
-        return 'border-l-gray-500 bg-gray-50 dark:bg-gray-900/20'
-      default:
-        return 'border-l-gray-500 bg-gray-50 dark:bg-gray-900/20'
-    }
+  const open = (n: Notification) => {
+    markAsRead(n.id)
+    if (n.type === 'message') router.push('/messages')
+    else if (n.relatedId && (n.type === 'favorite' || n.type === 'view' || n.type === 'sale')) router.push(`/products/${n.relatedId}`)
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600 dark:text-gray-300">Loading notifications...</p>
-        </div>
-      </div>
-    )
-  }
-
-  if (!user) {
-    return null
-  }
-
-  const unreadCount = notifications.filter(n => !n.read).length
+  const unreadCount = notifications.filter((n) => !n.read).length
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-      <MarketplaceNav 
-        user={user} 
-        isMobile={isMobile}
-      />
-      
-      <div className="container mx-auto px-4 py-6">
-        <div className="max-w-2xl mx-auto">
-          <div className="mb-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Notifications</h1>
-                <p className="text-gray-600 dark:text-gray-300 mt-1">
-                  {unreadCount} unread notification{unreadCount !== 1 ? 's' : ''}
-                </p>
-              </div>
-              <div className="flex items-center space-x-2">
-                {unreadCount > 0 && (
-                  <Button 
-                    variant="outline" 
-                    size="sm"
-                    onClick={markAllAsRead}
-                    className="text-sm"
-                  >
-                    Mark all as read
-                  </Button>
-                )}
-                <Button 
-                  variant="outline" 
-                  size="sm"
-                  onClick={handleCancel}
-                  className="text-sm"
-                >
-                  <X className="h-4 w-4 mr-1" />
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {notifications.length > 0 ? (
-              notifications.map((notification) => (
-                <Card 
-                  key={notification.id} 
-                  className={`cursor-pointer transition-all hover:shadow-md ${
-                    !notification.read ? 'ring-2 ring-blue-200 dark:ring-blue-800' : ''
-                  } ${getNotificationColor(notification.type)}`}
-                  onClick={() => markAsRead(notification.id)}
-                >
-                  <CardContent className="p-4">
-                    <div className="flex items-start space-x-3">
-                      <div className="flex-shrink-0 mt-1">
-                        {notification.senderAvatar ? (
-                          <Avatar className="h-8 w-8">
-                            <AvatarImage src={notification.senderAvatar} />
-                            <AvatarFallback>
-                              {notification.senderName?.split(' ').map(n => n[0]).join('') || 'U'}
-                            </AvatarFallback>
-                          </Avatar>
-                        ) : (
-                          <div className="h-8 w-8 flex items-center justify-center">
-                            {getNotificationIcon(notification.type)}
-                          </div>
-                        )}
-                      </div>
-                      
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between">
-                          <div className="flex-1">
-                            <h3 className="font-medium text-gray-900 dark:text-white">
-                              {notification.title}
-                            </h3>
-                            <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
-                              {notification.message}
-                            </p>
-                            <div className="flex items-center space-x-2 mt-2">
-                              <Clock className="h-3 w-3 text-gray-400" />
-                              <span className="text-xs text-gray-500 dark:text-gray-400">
-                                {formatTimestamp(notification.timestamp)}
-                              </span>
-                              {!notification.read && (
-                                <Badge variant="secondary" className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300">
-                                  New
-                                </Badge>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
-            ) : (
-              <Card className="text-center py-12">
-                <CardContent>
-                  <Bell className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                  <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-                    No notifications yet
-                  </h3>
-                  <p className="text-gray-500 dark:text-gray-400">
-                    You'll see notifications here when you receive messages, favorites, and other updates.
-                  </p>
-                </CardContent>
-              </Card>
-            )}
-          </div>
+    <AppShell active="none">
+      <div className="mx-auto max-w-[760px] px-4 pb-12 pt-5 md:px-7 md:pt-7 xl:pt-10">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 md:mb-8">
+          <h1 className="nm-title">Notifications</h1>
+          {unreadCount > 0 && (
+            <button type="button" className="min-h-11 text-sm font-bold underline" onClick={markAllAsRead}>
+              Mark all as read
+            </button>
+          )}
         </div>
-      </div>
 
-      {isMobile && (
-        <MarketplaceBottomNav
-          selectedCategory="All"
-          categories={["All", "Electronics", "Furniture", "Sports", "Clothing", "Books", "Home & Garden", "Automotive", "Other"]}
-          onCategoryChange={() => {}}
-          onCreateListing={() => router.push('/sell')}
-          selectedLocation="All Locations"
-          onLocationChange={() => {}}
-          user={user}
-          isMobile={isMobile}
-        />
-      )}
-    </div>
+        {loading ? (
+          <div className="flex flex-col gap-3">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-[76px] animate-pulse rounded-2xl bg-nm-field" />
+            ))}
+          </div>
+        ) : notifications.length === 0 ? (
+          <div className="flex flex-col items-start gap-3 rounded-2xl bg-nm-sky px-6 py-10">
+            <h2 className="text-lg font-bold">You’re all caught up</h2>
+            <p className="text-nm-muted">Messages from buyers and sellers, and activity on your listings, will show up here.</p>
+          </div>
+        ) : (
+          <ul className="flex flex-col">
+            {notifications.map((n) => {
+              const look = ICON[n.type] || ICON.system
+              return (
+                <li key={n.id}>
+                  <button
+                    type="button"
+                    onClick={() => open(n)}
+                    className={`flex w-full items-start gap-3.5 border-b border-nm-line px-1 py-4 text-left ${!n.read ? '' : 'opacity-75'}`}
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: look.bg }}>
+                      <Icon name={look.icon} size={20} />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className={`${!n.read ? 'font-bold' : 'font-semibold'}`}>{n.title}</span>
+                        <span className="shrink-0 text-xs text-nm-muted">{formatTimestamp(n.timestamp)}</span>
+                      </span>
+                      <span className="text-[15px] text-nm-muted">{n.message}</span>
+                    </span>
+                    {!n.read && (
+                      <span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-nm-accent">
+                        <span className="sr-only">Unread</span>
+                      </span>
+                    )}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+    </AppShell>
   )
 }

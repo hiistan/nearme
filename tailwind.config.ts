@@ -11,6 +11,16 @@ const config: Config = {
   theme: {
   	extend: {
   		colors: {
+  			nm: {
+  				ink: '#161616',
+  				accent: '#FF5151',
+  				sky: '#E3F8FF',
+  				mint: '#DCFAFB',
+  				peach: '#FFE8DF',
+  				muted: '#5A5F6B',
+  				line: '#E6E8EC',
+  				field: '#F3F5F8'
+  			},
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			card: {
@@ -61,6 +71,9 @@ const config: Config = {
   				border: 'hsl(var(--sidebar-border))',
   				ring: 'hsl(var(--sidebar-ring))'
   			}
+  		},
+  		fontFamily: {
+  			sans: ['var(--font-open-sans)', 'Open Sans', 'system-ui', 'sans-serif']
   		},
   		borderRadius: {
   			lg: 'var(--radius)',

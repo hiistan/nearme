@@ -1,23 +1,25 @@
 import "./globals.css"
-import { Inter } from "next/font/google"
+import { Open_Sans } from "next/font/google"
 import type { Metadata, Viewport } from "next"
 import { ThemeProvider } from "@components/theme-provider"
 import { AuthGate } from "@/components/auth-gate"
 
-const inter = Inter({ subsets: ["latin"] })
+const openSans = Open_Sans({
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "600", "700"],
+  variable: "--font-open-sans",
+  display: "swap",
+})
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  themeColor: "#3b82f6",
+  themeColor: "#161616",
 }
 
 export const metadata: Metadata = {
-  title: "Local Marketplace",
-  description: "Connect with your community through local buying and selling",
-  generator: "v0.dev",
+  title: "Near Me",
+  description: "Buy and sell with people near you in North Cyprus",
   icons: {
     icon: "/favicon.ico",
     apple: "/apple-touch-icon.png",
@@ -30,9 +32,9 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={inter.className}>
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange={false}>
+    <html lang="en" className={openSans.variable} suppressHydrationWarning>
+      <body className={openSans.className}>
+        <ThemeProvider attribute="class" defaultTheme="light" forcedTheme="light" enableSystem={false}>
           <AuthGate>
             {children}
           </AuthGate>

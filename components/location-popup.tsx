@@ -122,7 +122,7 @@ export function LocationPopup({ isOpen, onClose, onLocationSelect, locationData 
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
-						<MapPin className="h-5 w-5 text-blue-600" />
+						<MapPin className="h-5 w-5 text-nm-ink" />
 						Set Your Location
 					</DialogTitle>
 					<DialogDescription>
@@ -135,7 +135,7 @@ export function LocationPopup({ isOpen, onClose, onLocationSelect, locationData 
 						<div className="text-center py-4">
 							<Button
 								onClick={getUserLocation}
-								className="w-full bg-blue-600 hover:bg-blue-700"
+								className="w-full bg-nm-ink hover:bg-black rounded-xl min-h-11 font-bold"
 							>
 								<MapPin className="h-4 w-4 mr-2" />
 								Detect My Location
@@ -145,7 +145,7 @@ export function LocationPopup({ isOpen, onClose, onLocationSelect, locationData 
 
 					{isLoading && (
 						<div className="text-center py-4">
-							<Loader2 className="h-8 w-8 animate-spin mx-auto mb-2 text-blue-600" />
+							<Loader2 className="h-8 w-8 animate-spin mx-auto mb-2 text-nm-ink" />
 							<p className="text-sm text-gray-600">Detecting your location...</p>
 						</div>
 					)}

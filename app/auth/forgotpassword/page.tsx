@@ -3,9 +3,7 @@
 import { useState } from "react"
 import { sendPasswordResetEmail } from "firebase/auth"
 import { auth } from "@/app/firebase"
-import { Input } from "@components/ui/input"
-import { Button } from "@components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@components/ui/card"
+import { AuthLayout } from "@/components/auth-layout"
 import Link from "next/link"
 
 
@@ -39,36 +37,32 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>Reset your password</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleReset} className="space-y-4">
-            <Input
-              type="email"
-              placeholder="Enter your email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-            <Button type="submit" disabled={loading} className="w-full">
-              {loading ? "Sending..." : "Send Reset Email"}
-            </Button>
-            <div className="mt-4 text-center">
-                <Link href="/auth/login" className="text-sm text-blue-600 hover:underline">
-                 ← Back to Login
-                 </Link>
-                 </div>
-
-            {message && <p className="text-green-600 text-sm">{message}</p>}
-            {error && <p className="text-red-600 text-sm">{error}</p>}
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+    <AuthLayout title="Reset password" intro="Enter the email you signed up with. We’ll send you a link to choose a new password.">
+      <form onSubmit={handleReset} className="flex flex-col gap-[18px]" noValidate>
+        <label className="nm-field">
+          Email
+          <input className="nm-input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </label>
+        {message && (
+          <p className="rounded-xl bg-nm-mint px-4 py-3 text-[15px] font-semibold" role="status">
+            {message}
+          </p>
+        )}
+        {error && (
+          <p className="nm-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="nm-btn nm-btn--dark" disabled={loading || !email}>
+          {loading ? "Sending…" : "Send reset link"}
+        </button>
+      </form>
+      <p className="text-[15px]">
+        Remembered it?{" "}
+        <Link href="/auth/login" className="font-bold underline">
+          Back to sign in
+        </Link>
+      </p>
+    </AuthLayout>
   )
 }
-
-

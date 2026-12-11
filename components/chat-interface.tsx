@@ -41,6 +41,9 @@ import {
   type Message 
 } from '@/lib/firebase-utils';
 import { getUserProfile, type UserProfile } from '@/lib/user-utils';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '@/app/firebase';
+import { formatPrice, initials } from '@/lib/constants';
 
 interface ChatInterfaceProps {
   currentUserId: string;
@@ -52,6 +55,8 @@ interface ChatInterfaceProps {
   initialRecipientName?: string;
   productId?: string;
   productTitle?: string;
+  /** Called with true when a single chat fills the phone screen (so the page can hide its tab bar) */
+  onThreadOpenChange?: (open: boolean) => void;
 }
 
 export function ChatInterface({
@@ -63,7 +68,8 @@ export function ChatInterface({
   initialRecipientId,
   initialRecipientName,
   productId,
-  productTitle
+  productTitle,
+  onThreadOpenChange
 }: ChatInterfaceProps) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConversation, setSelectedConversation] = useState<string | null>(initialConversationId || null);
@@ -347,330 +353,231 @@ export function ChatInterface({
   const otherParticipant = selectedConv ? 
     Object.entries(selectedConv.participantNames).find(([id]) => id !== currentUserId) : null;
 
+  // Listing the conversation is about (shown as a strip above the messages)
+  const [threadProduct, setThreadProduct] = useState<{ id: string; title: string; price?: number; originalPrice?: number; image?: string } | null>(null);
+  useEffect(() => {
+    const pid = selectedConv?.productId;
+    if (!pid) {
+      setThreadProduct(null);
+      return;
+    }
+    let cancelled = false;
+    getDoc(doc(db, 'products', pid))
+      .then((snap) => {
+        if (cancelled || !snap.exists()) return;
+        const d = snap.data() as any;
+        setThreadProduct({
+          id: snap.id,
+          title: d.title,
+          price: d.price,
+          originalPrice: d.originalPrice,
+          image: d.images?.[0] || d.image || d.photos?.[0]?.url,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedConv?.productId]);
+
+  const threadOpen = !!selectedConversation && (!isMobile || !showConversationsList);
+  useEffect(() => {
+    onThreadOpenChange?.(isMobile && threadOpen);
+  }, [isMobile, threadOpen, onThreadOpenChange]);
+
   if (!isOpen) return null;
 
-  return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-6xl h-[90vh] md:h-[80vh] p-0 w-[95vw] md:w-full overflow-hidden">
-        <DialogHeader className="p-3 sm:p-4 border-b flex-shrink-0">
-          <DialogTitle className="text-base sm:text-lg flex items-center">
-            <MessageCircle className="h-5 w-5 mr-2 text-blue-600" />
-            Messages
-          </DialogTitle>
-        </DialogHeader>
-        
-        <div className="flex h-full min-h-0">
-          {/* Conversations List */}
-          <div className={`
-            ${isMobile 
-              ? (showConversationsList 
-                  ? 'w-full' 
-                  : 'hidden'
-                ) 
-              : 'w-full md:w-1/3'
-            } 
-            border-r flex flex-col ${isMobile ? 'absolute inset-0 bg-background z-10' : ''}
-          `}>
-            {/* Search */}
-            <div className="p-3 sm:p-4 border-b flex-shrink-0">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input
-                  placeholder="Search conversations..."
-                  value={searchTerm}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
-                  className="pl-10 text-sm sm:text-base"
-                />
-              </div>
-            </div>
+  const otherName = (conv: Conversation) =>
+    Object.entries(conv.participantNames).find(([id]) => id !== currentUserId)?.[1] || 'Unknown';
 
-            {/* Conversations - Scrollable */}
-            <div className="flex-1 overflow-y-auto">
-              <div className="p-2 space-y-1 sm:space-y-2">
-                {filteredConversations.map((conversation) => {
-                  const otherParticipantEntry = Object.entries(conversation.participantNames)
-                    .find(([id]) => id !== currentUserId);
-                  const otherParticipantName = otherParticipantEntry?.[1] || 'Unknown';
-                  const unreadCount = conversation.unreadCount?.[currentUserId] || 0;
+  const AVATAR_BG = ['var(--nm-peach)', 'var(--nm-sky)', 'var(--nm-mint)'];
 
-                  return (
-                    <Card
-                      key={conversation.id}
-                      className={`cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors touch-manipulation ${
-                        selectedConversation === conversation.id ? 'ring-2 ring-blue-500' : ''
-                      }`}
-                      onClick={() => handleSelectConversation(conversation.id)}
-                    >
-                      <CardContent className="p-2 sm:p-3">
-                        <div className="flex items-center space-x-2 sm:space-x-3">
-                          <Avatar className="h-8 w-8 sm:h-10 sm:w-10 flex-shrink-0">
-                            <AvatarFallback className="text-xs sm:text-sm bg-blue-100 text-blue-700">
-                              {otherParticipantName.split(' ').map(n => n[0]).join('')}
-                            </AvatarFallback>
-                          </Avatar>
-                          
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between">
-                              <h4 className="font-medium text-sm sm:text-base truncate">{otherParticipantName}</h4>
-                              <div className="flex items-center space-x-2">
-                                {conversation.lastMessageTime && (
-                                  <span className="text-xs text-gray-500 flex-shrink-0">
-                                    {formatTimestamp(conversation.lastMessageTime, 'MMM d')}
-                                  </span>
-                                )}
-                                {unreadCount > 0 && (
-                                  <div className="bg-blue-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                                    {unreadCount}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                            
-                            {conversation.productTitle && (
-                              <p className="text-xs text-blue-600 truncate">
-                                About: {conversation.productTitle}
-                              </p>
-                            )}
-                            
-                            <div className="flex items-center justify-between mt-1">
-                              <p className="text-xs sm:text-sm text-gray-500 truncate">
-                                {conversation.lastMessage || 'No messages yet'}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-
-                {filteredConversations.length === 0 && (
-                  <div className="text-center py-8 text-gray-500">
-                    <MessageCircle className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                    <p className="text-sm">No conversations found</p>
-                    <p className="text-xs mt-2 opacity-70">Start a conversation by messaging someone about their listing</p>
-                  </div>
-                )}
-              </div>
-            </div>
+  const list = (
+    <div className={`flex min-h-0 flex-col ${isMobile ? 'w-full' : 'w-[280px] shrink-0 border-r border-nm-line xl:w-[340px]'}`}>
+      <div className="flex flex-col gap-3 px-4 pb-3 pt-5">
+        <h1 className="nm-title nm-title--sm">Chats</h1>
+        <label className="nm-search h-11">
+          <Search className="h-[18px] w-[18px] text-nm-muted" aria-hidden="true" />
+          <span className="sr-only">Search chats</span>
+          <input type="search" placeholder="Search chats" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+        </label>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {filteredConversations.length === 0 ? (
+          <div className="px-4 py-10 text-nm-muted">
+            <p className="font-bold text-nm-ink">{searchTerm ? 'No chats match your search' : 'No chats yet'}</p>
+            <p className="mt-1 text-sm">{searchTerm ? 'Try a name or an item.' : 'Message a seller from any listing and the chat will appear here.'}</p>
           </div>
-
-          {/* Chat Area */}
-          <div className={`
-            ${isMobile 
-              ? (!showConversationsList 
-                  ? 'w-full' 
-                  : 'hidden'
-                ) 
-              : 'flex-1'
-            } 
-            flex flex-col ${isMobile ? 'absolute inset-0 bg-background' : ''} min-h-0
-          `}>
-            {selectedConversation ? (
-              <>
-                {/* Chat Header */}
-                <div className="p-3 sm:p-4 border-b flex-shrink-0">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2 sm:space-x-3 flex-1 min-w-0">
-                      {isMobile && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={handleBackToConversations}
-                          className="p-1 h-8 w-8 flex-shrink-0"
-                        >
-                          <ArrowLeft className="h-4 w-4" />
-                        </Button>
-                      )}
-                      
-                      <Avatar className="h-8 w-8 sm:h-10 sm:w-10 flex-shrink-0">
-                        <AvatarFallback className="text-xs sm:text-sm bg-blue-100 text-blue-700">
-                          {otherParticipant?.[1]?.split(' ').map(n => n[0]).join('') || 'U'}
-                        </AvatarFallback>
-                      </Avatar>
-                      
-                      <div className="min-w-0 flex-1">
-                        <h3 className="font-medium text-sm sm:text-base truncate">{otherParticipant?.[1] || 'Unknown'}</h3>
-                        {selectedConv?.productTitle && (
-                          <p className="text-xs sm:text-sm text-gray-500 truncate">
-                            About: {selectedConv.productTitle}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center space-x-1 sm:space-x-2 flex-shrink-0">
-                      <Button 
-                        variant="ghost" 
-                        size="sm" 
-                        className="h-8 w-8 p-0 hidden sm:flex"
-                        onClick={exportChatAsText}
-                        title="Export chat"
-                      >
-                        <Download className="h-4 w-4" />
-                      </Button>
-                      <Button 
-                        variant="ghost" 
-                        size="sm" 
-                        className="h-8 w-8 p-0 hidden sm:flex"
-                        onClick={() => window.open('/', '_self')}
-                        title="Go to homepage"
-                      >
-                        <Home className="h-4 w-4" />
-                      </Button>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                            <MoreVertical className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={exportChatAsText}>
-                            <FileText className="h-4 w-4 mr-2" />
-                            Export Chat
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => window.open('/', '_self')}>
-                            <Home className="h-4 w-4 mr-2" />
-                            Go to Homepage
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Messages - Fixed scrollable area */}
-                <div 
-                  ref={messagesContainerRef}
-                  className="flex-1 overflow-y-auto p-2 sm:p-4 scroll-smooth"
-                  style={{ 
-                    minHeight: 0,
-                    maxHeight: '100%'
-                  }}
+        ) : (
+          filteredConversations.map((conversation, i) => {
+            const name = otherName(conversation);
+            const unreadCount = conversation.unreadCount?.[currentUserId] || 0;
+            const active = selectedConversation === conversation.id;
+            return (
+              <button
+                key={conversation.id}
+                type="button"
+                onClick={() => handleSelectConversation(conversation.id)}
+                aria-current={active ? 'true' : undefined}
+                className={`flex w-full items-center gap-3 border-b border-nm-line px-4 py-3.5 text-left ${active ? 'bg-nm-field' : 'hover:bg-[#F8F9FB]'}`}
+              >
+                <span
+                  className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full text-sm font-bold"
+                  style={{ backgroundColor: AVATAR_BG[i % 3] }}
                 >
-                  <div className="space-y-3 sm:space-y-4">
-                    {messages.map((message) => (
-                      <div
-                        key={message.id}
-                        className={`flex ${
-                          message.senderId === currentUserId ? 'justify-end' : 'justify-start'
-                        }`}
-                      >
-                        <div
-                          className={`max-w-[85%] sm:max-w-xs lg:max-w-md px-3 py-2 sm:px-4 sm:py-2 rounded-lg ${
-                            message.senderId === currentUserId
-                              ? 'bg-blue-500 text-white'
-                              : 'bg-gray-100 dark:bg-gray-800'
-                          }`}
-                        >
-                          {message.type === 'image' && message.photoUrl ? (
-                            <div className="space-y-2">
-                              <img
-                                src={message.photoUrl}
-                                alt="Shared photo"
-                                className="rounded max-w-full h-auto cursor-pointer"
-                                onClick={() => window.open(message.photoUrl, '_blank')}
-                              />
-                              {message.content !== 'Photo' && (
-                                <p className="text-xs sm:text-sm">{message.content}</p>
-                              )}
-                            </div>
-                          ) : (
-                            <p className="text-xs sm:text-sm whitespace-pre-wrap break-words">{message.content}</p>
-                          )}
-                          
-                          <div className="flex items-center justify-between mt-1 space-x-2">
-                            <span className="text-xs opacity-70 flex-shrink-0">
-                              {formatTimestamp(message.timestamp, 'h:mm a')}
-                            </span>
-                            {message.senderId === currentUserId && (
-                              <span className="text-xs opacity-70 flex-shrink-0">
-                                {message.read ? '✓✓' : '✓'}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                    <div ref={messagesEndRef} className="h-1" />
-                  </div>
-                </div>
-
-                {/* Message Input */}
-                <div className="p-2 sm:p-4 border-t flex-shrink-0">
-                  <div className="flex items-end space-x-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setShowPhotoUpload(true)}
-                      className="h-8 w-8 sm:h-9 sm:w-9 p-0 flex-shrink-0 touch-manipulation"
-                      title="Send photo"
-                    >
-                      <Camera className="h-4 w-4" />
-                    </Button>
-                    
-                    <div className="flex-1">
-                      <Textarea
-                        placeholder="Type a message..."
-                        value={newMessage}
-                        onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setNewMessage(e.target.value)}
-                        onKeyPress={handleKeyPress}
-                        rows={1}
-                        className="resize-none min-h-[36px] sm:min-h-[40px] max-h-32 text-sm sm:text-base py-2 sm:py-2"
-                      />
-                    </div>
-                    
-                    <Button
-                      onClick={handleSendMessage}
-                      disabled={!newMessage.trim() || loading}
-                      size="sm"
-                      className="h-8 w-8 sm:h-9 sm:w-9 p-0 flex-shrink-0 touch-manipulation bg-blue-600 hover:bg-blue-700"
-                      title="Send message"
-                    >
-                      <Send className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="flex-1 flex items-center justify-center text-gray-500 p-4">
-                <div className="text-center max-w-sm">
-                  <MessageCircle className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                  <p className="text-sm sm:text-base">Select a conversation to start messaging</p>
-                  <p className="text-xs mt-2 opacity-70">Real-time messaging powered by Firebase</p>
-                  {isMobile && (
-                    <Button
-                      variant="outline"
-                      onClick={() => setShowConversationsList(true)}
-                      className="mt-4"
-                      size="sm"
-                    >
-                      View Conversations
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Photo Upload Dialog */}
-        {showPhotoUpload && (
-          <Dialog open={showPhotoUpload} onOpenChange={setShowPhotoUpload}>
-            <DialogContent className="max-w-md w-[90vw] sm:w-full">
-              <DialogHeader>
-                <DialogTitle className="text-base sm:text-lg">Send Photos</DialogTitle>
-              </DialogHeader>
-              <PhotoUpload
-                onPhotosUploaded={handleSendPhoto}
-                userId={currentUserId}
-                maxFiles={3}
-                className="max-h-96 overflow-y-auto"
-              />
-            </DialogContent>
-          </Dialog>
+                  {initials(name)}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex justify-between gap-2">
+                    <span className="truncate font-bold">{name}</span>
+                    {conversation.lastMessageTime && (
+                      <span className="shrink-0 text-xs text-nm-muted">{formatTimestamp(conversation.lastMessageTime, 'MMM d')}</span>
+                    )}
+                  </span>
+                  {conversation.productTitle && <span className="truncate text-[13px] text-nm-muted">{conversation.productTitle}</span>}
+                  <span className={`truncate text-sm ${unreadCount ? 'font-bold' : ''}`}>{conversation.lastMessage || 'No messages yet'}</span>
+                </span>
+                {unreadCount > 0 && (
+                  <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-nm-accent px-1.5 text-[11px] font-bold text-white">
+                    <span className="sr-only">Unread: </span>
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            );
+          })
         )}
-      </DialogContent>
-    </Dialog>
+      </div>
+    </div>
+  );
+
+  const thread = selectedConv ? (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex items-center gap-3 border-b border-nm-line px-4 py-3">
+        {isMobile && (
+          <button type="button" onClick={handleBackToConversations} aria-label="Back to chats" className="-ml-2 flex h-11 w-11 items-center justify-center">
+            <ArrowLeft className="h-[22px] w-[22px]" aria-hidden="true" />
+          </button>
+        )}
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-nm-peach text-sm font-bold">
+          {initials(otherParticipant?.[1])}
+        </span>
+        <span className="min-w-0 flex-1 truncate font-bold">{otherParticipant?.[1] || 'Unknown'}</span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" aria-label="Chat options" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-nm-field">
+              <MoreVertical className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={exportChatAsText}>
+              <Download className="mr-2 h-4 w-4" /> Save chat as a text file
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      {(threadProduct || selectedConv.productTitle) && (
+        <a
+          href={selectedConv.productId ? `/products/${selectedConv.productId}` : undefined}
+          className="mx-4 mt-3 flex items-center gap-3 rounded-[14px] bg-nm-mint p-2.5"
+        >
+          <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-white p-1">
+            {threadProduct?.image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={threadProduct.image} alt="" className="h-full w-full object-contain mix-blend-multiply" />
+            ) : (
+              <MessageCircle className="h-5 w-5 text-nm-muted" aria-hidden="true" />
+            )}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-sm font-bold">{threadProduct?.title || selectedConv.productTitle}</span>
+            {typeof threadProduct?.price === 'number' && (
+              <span className="text-sm">
+                {typeof threadProduct.originalPrice === 'number' && threadProduct.originalPrice > threadProduct.price && (
+                  <span className="mr-1.5 text-nm-accent">{formatPrice(threadProduct.originalPrice)}</span>
+                )}
+                <b>{formatPrice(threadProduct.price)}</b>
+              </span>
+            )}
+          </span>
+        </a>
+      )}
+
+      <div ref={messagesContainerRef} className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-5" aria-live="polite">
+        {messages.length === 0 && (
+          <p className="m-auto max-w-xs text-center text-sm text-nm-muted">Say hello and ask anything about the item. Agree on a safe, public place to meet.</p>
+        )}
+        {messages.map((message) => {
+          const mine = message.senderId === currentUserId;
+          return (
+            <div
+              key={message.id}
+              className={`max-w-[78%] px-3.5 py-2.5 leading-[1.45] ${
+                mine ? 'self-end rounded-[16px_16px_4px_16px] bg-nm-ink text-white' : 'self-start rounded-[16px_16px_16px_4px] bg-nm-sky text-nm-ink'
+              }`}
+            >
+              {message.type === 'image' && message.photoUrl ? (
+                <button type="button" onClick={() => window.open(message.photoUrl, '_blank')} className="block">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={message.photoUrl} alt="Photo sent in chat" className="max-h-64 rounded-xl object-cover" />
+                </button>
+              ) : (
+                <span className="whitespace-pre-wrap break-words">{message.content}</span>
+              )}
+              <span className="mt-1 block text-[11px] opacity-70">{message.timestamp ? formatTimestamp(message.timestamp, 'h:mm a') : 'Sending…'}</span>
+            </div>
+          );
+        })}
+        <div ref={messagesEndRef} />
+      </div>
+
+      <div className="flex items-end gap-2.5 border-t border-nm-line px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
+        <button type="button" onClick={() => setShowPhotoUpload(true)} aria-label="Send a photo" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl hover:bg-nm-field">
+          <Camera className="h-[22px] w-[22px]" aria-hidden="true" />
+        </button>
+        <label className="flex min-h-12 flex-1 items-center rounded-xl bg-nm-field px-3.5">
+          <span className="sr-only">Write a message</span>
+          <textarea
+            rows={1}
+            value={newMessage}
+            onChange={(e) => setNewMessage(e.target.value)}
+            onKeyDown={handleKeyPress}
+            placeholder="Write a message"
+            className="max-h-32 w-full resize-none bg-transparent py-3 text-base outline-none"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={handleSendMessage}
+          disabled={!newMessage.trim() || loading}
+          aria-label="Send"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-nm-ink text-white disabled:opacity-40"
+        >
+          <Send className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  ) : (
+    <div className="hidden flex-1 flex-col items-center justify-center gap-2 px-6 text-center md:flex">
+      <p className="text-lg font-bold">Pick a chat</p>
+      <p className="max-w-xs text-nm-muted">Choose a conversation on the left, or message a seller from any listing.</p>
+    </div>
+  );
+
+  return (
+    <div className="flex h-full min-h-0 w-full bg-white">
+      {(!isMobile || showConversationsList || !selectedConversation) && list}
+      {(!isMobile || (selectedConversation && !showConversationsList)) && thread}
+
+      <Dialog open={showPhotoUpload} onOpenChange={setShowPhotoUpload}>
+        <DialogContent className="w-[90vw] max-w-md">
+          <DialogHeader>
+            <DialogTitle>Send photos</DialogTitle>
+          </DialogHeader>
+          <PhotoUpload onPhotosUploaded={handleSendPhoto} userId={currentUserId} maxFiles={5} />
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

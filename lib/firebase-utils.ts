@@ -333,8 +333,12 @@ export async function sendMessage(
 export interface Product {
   id: string;
   title: string;
+  /** Short name shown on the card's black vertical tab (max 18 characters) */
+  shortName?: string;
   description: string;
   price: number;
+  /** Price before the seller lowered it; shown in red above the price */
+  originalPrice?: number;
   category: string;
   condition: string;
   location: string;

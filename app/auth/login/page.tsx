@@ -6,11 +6,7 @@ import { auth } from "@/app/firebase" // Make sure this file exists and is corre
 import { createNotification } from "@/lib/firebase-utils"
 
 import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
+import { AuthLayout, GoogleMark, OrDivider } from "@/components/auth-layout"
 import { Eye, EyeOff } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -37,7 +33,7 @@ export default function LoginPage() {
           await createNotification({
             type: 'system',
             title: 'Welcome back!',
-            message: `Welcome to Local Marketplace, ${result.user.email || 'User'}!`,
+            message: `Welcome to Near Me, ${result.user.email || 'User'}!`,
             userId: result.user.uid
           })
           console.log('Welcome notification created for login user');
@@ -91,7 +87,7 @@ export default function LoginPage() {
           await createNotification({
             type: 'system',
             title: 'Welcome back!',
-            message: `Welcome to Local Marketplace, ${result.user.displayName || 'User'}!`,
+            message: `Welcome to Near Me, ${result.user.displayName || 'User'}!`,
             userId: result.user.uid
           })
           console.log('Welcome notification created for Google login user');
@@ -117,90 +113,59 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-2 sm:p-4">
-      <Card className="w-full max-w-md mx-2 sm:mx-4">
-        <CardHeader className="text-center p-4 sm:p-6">
-          <CardTitle className="text-lg sm:text-xl lg:text-2xl font-bold text-blue-600">Welcome Back</CardTitle>
-          <p className="text-muted-foreground text-sm sm:text-base">Sign in to your account</p>
-        </CardHeader>
-
-        <CardContent className="p-4 sm:p-6">
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-sm sm:text-base">
-                Email
-              </Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="Enter your email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="text-sm sm:text-base h-10 sm:h-11"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password" className="text-sm sm:text-base">
-                Password
-              </Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="text-sm sm:text-base h-10 sm:h-11 pr-10"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="absolute right-0 top-0 h-10 sm:h-11 w-10 sm:w-11"
-                  onClick={() => setShowPassword(!showPassword)}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </Button>
-              </div>
-               <div className="text-right text-sm">
-                <Link href="/auth/forgotpassword" className="text-blue-600 hover:underline">
-                Forgot password?
-                </Link>
-                </div>
-            </div>
-
-            {error && <div className="text-red-500 text-sm">{error}</div>}
-
-            <Button type="submit" className="w-full h-10 sm:h-11" disabled={isLoading} size="lg">
-              {isLoading ? "Signing in..." : "Sign In"}
-            </Button>
-          </form>
-
-          <Separator className="my-6" />
-
-          <div className="space-y-3 sm:space-y-4">
-            <Button
-              variant="outline"
-              className="w-full h-10 sm:h-11"
-              size="lg"
-              onClick={handleGoogleLogin}
-              disabled={isLoading}
-            >
-              Continue with Google
-            </Button>
-          </div>
-
-          <div className="mt-6 text-center text-sm">
-            Don&apos;t have an account?{" "}
-            <Link href="/auth/signup" className="text-blue-600 hover:underline">
-              Sign up
+    <AuthLayout title="Sign in" intro="Buy and sell with people near you in North Cyprus.">
+      <form onSubmit={handleLogin} className="flex flex-col gap-[18px]" noValidate>
+        <label className="nm-field">
+          Email
+          <input className="nm-input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </label>
+        <div className="nm-field">
+          <span className="flex items-center justify-between">
+            <label htmlFor="password">Password</label>
+            <Link href="/auth/forgotpassword" className="font-normal underline">
+              Forgot password?
             </Link>
+          </span>
+          <div className="relative">
+            <input
+              id="password"
+              className="nm-input pr-12"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-nm-muted"
+            >
+              {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+            </button>
           </div>
-        </CardContent>
-      </Card>
-    </div>
+        </div>
+        {error && (
+          <p className="nm-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="nm-btn nm-btn--dark" disabled={isLoading || !email || !password}>
+          {isLoading ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+      <OrDivider />
+      <button type="button" className="nm-btn nm-btn--line" onClick={handleGoogleLogin} disabled={isLoading}>
+        <GoogleMark />
+        Continue with Google
+      </button>
+      <p className="mt-1 text-[15px]">
+        New here?{" "}
+        <Link href="/auth/signup" className="font-bold underline">
+          Create an account
+        </Link>
+      </p>
+    </AuthLayout>
   )
 }

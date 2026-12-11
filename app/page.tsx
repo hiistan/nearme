@@ -5,17 +5,12 @@ import { onAuthStateChanged, type User } from "firebase/auth"
 import { useRouter } from "next/navigation"
 
 import { auth } from "@/app/firebase"
-import { Button } from "@/components/ui/button"
-
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Slider } from "@/components/ui/slider"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/components/ui/pagination"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
-import { MessageCircle, Plus, Filter, Search, Menu, X } from "lucide-react"
+import { AppShell } from "@/components/app-shell"
+import { useFavorites } from "@/lib/favorites"
+import { Icon } from "@/components/nm-icons"
 
 // Import hooks and utilities
 import { useSocket } from "@/hooks/use-socket"
@@ -23,38 +18,9 @@ import { subscribeToProducts as subscribeToRealProducts, deleteProduct } from "@
 import { subscribeMockProducts } from "@/lib/mock-data-utils"
 import { getUserProfile, updateUserProfile, getCurrentLocation, findClosestLocation, getLocationErrorMessage, type UserProfile } from "@/lib/user-utils"
 
-// Type definitions for component compatibility
-interface ProductCardProduct {
-	id: string
-	title: string
-	price: number
-	description: string
-	category: string
-	location: string
-	images?: string[]
-	seller?: string
-	userId: string
-	sellerId?: string
-	sellerName?: string
-	sellerAvatar?: string
-	sellerProfile?: {
-		displayName?: string
-		photoURL?: string
-	}
-	createdAt: {
-		toDate?: () => Date
-		toMillis?: () => number
-	} | Date | string | number
-	views?: number
-	condition?: string
-	tags?: string[]
-}
 
 // Import components
-import { MarketplaceNav } from "@/components/marketplace-nav"
-import { MarketplaceBottomNav } from "@/components/marketplace-sidebar"
-import { MarketplaceSidebar } from "@/components/marketplace-sidebar"
-import { ProductCard } from "@/components/product-card"
+import { ProductCard, ProductCardSkeleton, type ProductCardProduct } from "@/components/product-card"
 import { LocationPopup } from "@/components/location-popup"
 
 // Location data with coordinates (lat, lng)
@@ -73,7 +39,10 @@ const locationData = [
 	{ name: "Yeni Iskele", lat: 35.2667, lng: 33.9333, region: "Eastern" },
 ]
 
-import { MARKETPLACE_CATEGORIES } from "@/lib/constants"
+import { MARKETPLACE_CATEGORIES, formatPrice } from "@/lib/constants"
+
+// Upper end of the price filter; at this value the filter means "any price"
+const PRICE_MAX = 50000
 
 export default function MarketplacePage() {
 	const [user, setUser] = useState<User | null>(null)
@@ -96,7 +65,7 @@ export default function MarketplacePage() {
 		return "All Locations"
 	})
 	const [searchTerm, setSearchTerm] = useState("")
-	const [priceRange, setPriceRange] = useState([0, 2000])
+	const [priceRange, setPriceRange] = useState([0, PRICE_MAX])
 	const [sortBy, setSortBy] = useState("recent")
 
 	// Pagination states
@@ -115,6 +84,7 @@ export default function MarketplacePage() {
 	const { socket, isConnected } = useSocket(process.env.NEXT_PUBLIC_ENABLE_SOCKET === 'true' ? user : null)
 
 	const isLoggedIn = !!user
+	const favorites = useFavorites(user?.uid)
 
 	// Check if user is authenticated
 	useEffect(() => {
@@ -249,7 +219,7 @@ export default function MarketplacePage() {
 			product.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
 			product.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
 			product.category.toLowerCase().includes(searchTerm.toLowerCase())
-		const matchesPrice = product.price >= priceRange[0] && product.price <= priceRange[1]
+		const matchesPrice = product.price >= priceRange[0] && (priceRange[1] >= PRICE_MAX || product.price <= priceRange[1])
 
 		return matchesCategory && matchesLocation && matchesSearch && matchesPrice
 	})
@@ -329,8 +299,7 @@ export default function MarketplacePage() {
 			router.push('/auth/login')
 			return
 		}
-		// TODO: Implement favorite functionality
-		console.log('Favorite clicked:', productId)
+		favorites.toggle(productId)
 	}
 
 	const handleMessageClick = (productId: string) => {
@@ -446,325 +415,218 @@ export default function MarketplacePage() {
 		setCurrentPage(1)
 	}, [selectedCategory, selectedLocation, searchTerm, priceRange, sortBy])
 
+	const categoryLabel = (c: string) => (c === "All" ? "Everything" : c)
+	const priceFilterActive = priceRange[0] > 0 || priceRange[1] < PRICE_MAX
+
 	// Show loading state while initializing
 	if (loading) {
 		return (
-			<div className="min-h-screen bg-gray-50 dark:bg-black flex items-center justify-center transition-colors">
-				<div className="text-center">
-					<div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-					<p className="text-gray-600 dark:text-gray-300">Loading Marketplace...</p>
-				</div>
+			<div className="flex min-h-screen items-center justify-center bg-white">
+				<p className="nm-title">Near me</p>
 			</div>
 		)
 	}
 
-	// Error boundary fallback UI
 	if (error) {
 		return (
-			<div className="min-h-screen bg-gray-50 dark:bg-black flex items-center justify-center p-4 transition-colors">
-				<Alert className="max-w-md">
-					<AlertDescription>
-						{error}
-						<Button 
-							variant="outline" 
-							size="sm" 
-							className="mt-2"
-							onClick={() => {
-								setError(null)
-								window.location.reload()
-							}}
-						>
-							Retry
-						</Button>
-					</AlertDescription>
-				</Alert>
-			</div>
+			<AppShell active="home">
+				<div className="mx-auto flex max-w-md flex-col items-start gap-4 px-4 py-16">
+					<h1 className="nm-title nm-title--sm">Something went wrong</h1>
+					<p className="text-nm-muted">{error}</p>
+					<button
+						type="button"
+						className="nm-btn nm-btn--dark"
+						onClick={() => {
+							setError(null)
+							window.location.reload()
+						}}
+					>
+						Try again
+					</button>
+				</div>
+			</AppShell>
 		)
 	}
 
 	return (
-        <div className="min-h-screen bg-gray-50 dark:bg-black transition-colors">
-			{/* Navigation */}
-			<MarketplaceNav 
-				user={user}
-				onSearch={setSearchTerm}
-				onLocationChange={setSelectedLocation}
-				searchValue={searchTerm}
-				selectedLocation={selectedLocation}
-				onMenuClick={() => setSidebarOpen(true)}
-				isMobile={isMobile}
-			/>
-			
-			{/* Desktop Horizontal Navigation Bar */}
-			{!isMobile && (
-				<MarketplaceBottomNav
-					selectedCategory={selectedCategory}
-                    categories={MARKETPLACE_CATEGORIES}
-					onCategoryChange={setSelectedCategory}
-					onCreateListing={handleCreateListing}
-					selectedLocation={selectedLocation}
-					onLocationChange={setSelectedLocation}
-					onLocationPopupOpen={() => setShowLocationPopup(true)}
-					user={user}
-					isMobile={isMobile}
-					onDetectLocation={handleLocationDetect}
-				/>
-			)}
-
-			{/* Main content - full width without sidebar */}
-            <div className="container max-w-7xl mx-auto px-4 py-6">
-				<div className="pb-20"> {/* Added bottom padding for mobile bottom nav */}
-				{/* Mobile Filter Toggle */}
-				{isMobile && (
-					<div className="mb-4 flex items-center justify-between">
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => setSidebarOpen(true)}
-							className="border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+		<AppShell
+			active="home"
+			searchValue={searchTerm}
+			onSearch={setSearchTerm}
+			location={selectedLocation === "All Locations" ? "All of North Cyprus" : selectedLocation}
+			onLocationClick={() => setShowLocationPopup(true)}
+		>
+			{/* Categories and filter */}
+			<div className="flex items-center gap-4 border-b border-nm-line px-4 pt-1 md:px-7 xl:px-10">
+				<div className="nm-tabs flex-1 border-b-0" role="tablist" aria-label="Categories">
+					{MARKETPLACE_CATEGORIES.map((c) => (
+						<button
+							key={c}
+							type="button"
+							role="tab"
+							aria-selected={selectedCategory === c}
+							className="nm-tab"
+							onClick={() => setSelectedCategory(c)}
 						>
-							<Menu className="h-4 w-4 mr-2" />
-							Filters
-						</Button>
-						<div className="text-sm text-gray-500">
-                            {sortedProducts.length} results
-						</div>
-					</div>
-				)}
-
-				{/* Search bar for mobile */}
-                {isMobile && (
-					<div className="mb-4">
-						<div className="relative">
-							<Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 dark:text-gray-500 w-4 h-4" />
-							<Input
-								type="text"
-								placeholder="Search products..."
-								value={searchTerm}
-								onChange={(e) => setSearchTerm(e.target.value)}
-								className="pl-10 border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
-							/>
-						</div>
-					</div>
-				)}
-
-				{/* Results header */}
-                <div className="mb-6">
-					<div className="flex items-center justify-between">
-						<div>
-							<h2 className="text-xl md:text-2xl font-bold text-gray-900 mb-2">
-								{selectedCategory === "All" ? "All listings" : selectedCategory}
-							</h2>
-							<div className="text-gray-600 text-sm md:text-base">
-								{productsLoading ? (
-									"Loading products..."
-								) : (
-									<>
-										{sortedProducts.length} listing{sortedProducts.length !== 1 ? 's' : ''} found
-										{selectedLocation !== "All Locations" && (
-											<Badge variant="secondary" className="ml-2 bg-blue-100 text-blue-800">
-												 📍 {selectedLocation}
-											</Badge>
-										)}
-										{searchTerm && (
-											<Badge variant="secondary" className="ml-2 bg-blue-100 text-blue-800">
-												 🔍 &quot;{searchTerm}&quot;
-											</Badge>
-										)}
-									</>
-								)}
-							</div>
-						</div>
-						
-						
-						{/* Page indicator */}
-						{totalPages > 1 && !isMobile && (
-							<div className="text-sm text-gray-500">
-								Page {currentPage} of {totalPages}
-							</div>
-						)}
-					</div>
+							{categoryLabel(c)}
+						</button>
+					))}
 				</div>
-
-					{/* Products grid */}
-					{productsLoading ? (
-						<div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-4">
-							{Array.from({ length: 10 }).map((_, index) => (
-								<div key={index} className="bg-white dark:bg-black rounded-lg p-4 animate-pulse border border-gray-200 dark:border-gray-800">
-									<div className="aspect-square bg-gray-200 dark:bg-gray-700 rounded-lg mb-3"></div>
-									<div className="h-4 bg-gray-200 dark:bg-gray-700 rounded mb-2"></div>
-									<div className="h-3 bg-gray-200 dark:bg-gray-700 rounded mb-2 w-3/4"></div>
-									<div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-1/2"></div>
-								</div>
-							))}
-						</div>
-					) : paginatedProducts.length > 0 ? (
-						<div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-4">
-                            {paginatedProducts.map((product) => (
-								<ProductCard
-									key={product.id}
-									product={product}
-									onProductClick={() => handleProductClick(product.id)}
-									onFavoriteClick={() => handleFavoriteClick(product.id)}
-									onMessageClick={() => handleMessageClick(product.id)}
-									onDeleteClick={() => handleDeleteProduct(product.id)}
-									onUserClick={() => handleUserClick(product.userId)}
-									isOwner={user?.uid === product.userId}
-									isLoggedIn={isLoggedIn}
-									userProfile={userProfile}
-								/>
-							))}
-						</div>
-					) : (
-						<div className="text-center py-12">
-							<div className="text-gray-400 dark:text-gray-400 mb-4">
-								<Search className="h-12 w-12 mx-auto" />
-							</div>
-							<h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">No listings found</h3>
-							<p className="text-gray-500 dark:text-gray-400">
-								Try adjusting your search criteria or create a new listing.
-							</p>
-							{isLoggedIn && (
-								<Button 
-									onClick={handleCreateListing}
-									className="mt-4 bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600"
-								>
-									<Plus className="h-4 w-4 mr-2" />
-									Create Listing
-								</Button>
-							)}
-						</div>
-					)}
-
-					{/* Pagination */}
-					{totalPages > 1 && (
-						<div className="mt-8 flex justify-center">
-							<Pagination>
-								<PaginationContent>
-									<PaginationItem>
-										<PaginationPrevious 
-											href="#" 
-											onClick={(e: React.MouseEvent) => {
-												e.preventDefault();
-												if (currentPage > 1) handlePageChange(currentPage - 1);
-											}}
-											className={currentPage <= 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
-										/>
-									</PaginationItem>
-									{Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-										let page;
-										if (totalPages <= 5) {
-											page = i + 1;
-										} else if (currentPage <= 3) {
-											page = i + 1;
-										} else if (currentPage >= totalPages - 2) {
-											page = totalPages - 4 + i;
-										} else {
-											page = currentPage - 2 + i;
-										}
-										return (
-											<PaginationItem key={page}>
-												<PaginationLink
-													href="#"
-													onClick={(e: React.MouseEvent) => {
-														e.preventDefault();
-														handlePageChange(page);
-													}}
-													isActive={currentPage === page}
-													className="cursor-pointer"
-												>
-													{page}
-												</PaginationLink>
-											</PaginationItem>
-										);
-									})}
-									<PaginationItem>
-										<PaginationNext 
-											href="#" 
-											onClick={(e: React.MouseEvent) => {
-												e.preventDefault();
-												if (currentPage < totalPages) handlePageChange(currentPage + 1);
-											}}
-											className={currentPage >= totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"}
-										/>
-									</PaginationItem>
-								</PaginationContent>
-							</Pagination>
-						</div>
-					)}
-				</div>
+				<button
+					type="button"
+					onClick={() => setShowPriceFilter(true)}
+					className={`flex min-h-11 shrink-0 items-center gap-2 text-[15px] font-bold ${priceFilterActive ? "text-nm-accent" : "text-nm-ink"}`}
+				>
+					<Icon name="filter" size={20} />
+					<span className="hidden sm:inline">Filters</span>
+				</button>
 			</div>
 
-		{/* Mobile Bottom Navigation */}
-		{isMobile && (
-			<MarketplaceBottomNav
-				selectedCategory={selectedCategory}
-				categories={MARKETPLACE_CATEGORIES}
-				onCategoryChange={setSelectedCategory}
-				onCreateListing={handleCreateListing}
-				selectedLocation={selectedLocation}
-				onLocationChange={setSelectedLocation}
-				onLocationPopupOpen={() => setShowLocationPopup(true)}
-				user={user}
-				isMobile={isMobile}
-				onDetectLocation={handleLocationDetect}
-			/>
-		)}
-		
-		{/* Price range filter sheet */}
-		<Sheet open={showPriceFilter} onOpenChange={setShowPriceFilter}>
-				<SheetContent className="bg-white dark:bg-black">
-					<SheetHeader>
-						<SheetTitle className="text-gray-900 dark:text-white">Filter by Price</SheetTitle>
-					</SheetHeader>
-					<div className="p-4 space-y-6">
-						<div>
-							<Label htmlFor="price-range" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-4">
-								Price range: ${priceRange[0]} - ${priceRange[1]}
-							</Label>
-							<Slider
-								id="price-range"
-								value={priceRange}
-								onValueChange={setPriceRange}
-								min={0}
-								max={2000}
-								step={10}
-								className="mt-2"
+			<section className="mx-auto max-w-[1200px] px-4 pb-10 pt-5 md:px-7 md:pt-7 xl:box-content xl:px-10 xl:pt-10">
+				<div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-24 gap-y-2 md:mb-8">
+					<h1 className="nm-title">{selectedCategory === "All" ? "Near you" : categoryLabel(selectedCategory)}</h1>
+					<div className="flex items-center gap-4 text-sm text-nm-muted">
+						<span aria-live="polite">
+							{productsLoading
+								? "Loading listings"
+								: `${sortedProducts.length} listing${sortedProducts.length === 1 ? "" : "s"}`}
+							{searchTerm && !productsLoading ? ` for “${searchTerm}”` : ""}
+						</span>
+						<label className="flex items-center gap-1.5">
+							<span className="sr-only">Sort by</span>
+							<select
+								value={sortBy}
+								onChange={(e) => setSortBy(e.target.value)}
+								className="min-h-11 cursor-pointer rounded-lg bg-transparent font-bold text-nm-ink outline-none"
+							>
+								<option value="recent">Newest</option>
+								<option value="price-low">Price: low to high</option>
+								<option value="price-high">Price: high to low</option>
+								<option value="popular">Most viewed</option>
+							</select>
+						</label>
+					</div>
+				</div>
+
+				{productsLoading ? (
+					<div className="nm-grid">
+						{Array.from({ length: 8 }).map((_, i) => (
+							<ProductCardSkeleton key={i} />
+						))}
+					</div>
+				) : paginatedProducts.length > 0 ? (
+					<div className="nm-grid">
+						{paginatedProducts.map((product) => (
+							<ProductCard
+								key={product.id}
+								product={product}
+								onProductClick={() => handleProductClick(product.id)}
+								onFavoriteClick={() => handleFavoriteClick(product.id)}
+								onMessageClick={() => handleMessageClick(product.id)}
+								onDeleteClick={() => handleDeleteProduct(product.id)}
+								onUserClick={() => handleUserClick(product.userId)}
+								isOwner={user?.uid === product.userId}
+								isLoggedIn={isLoggedIn}
+								userProfile={userProfile}
+								isFavorited={favorites.isFavorite(product.id)}
 							/>
-							<div className="flex justify-between text-xs text-gray-500 dark:text-gray-400 mt-2">
-								<span>$0</span>
-								<span>$2000</span>
-							</div>
+						))}
+					</div>
+				) : (
+					<div className="flex flex-col items-start gap-4 rounded-2xl bg-nm-sky px-6 py-10 md:px-10">
+						<h2 className="text-xl font-bold">No listings match</h2>
+						<p className="max-w-prose text-nm-muted">
+							Try another category, clear your search, or widen the area. You can also be the first to sell something here.
+						</p>
+						<div className="flex flex-wrap gap-3">
+							{(searchTerm || selectedCategory !== "All" || priceFilterActive) && (
+								<button
+									type="button"
+									className="nm-btn nm-btn--line"
+									onClick={() => {
+										setSearchTerm("")
+										setSelectedCategory("All")
+										setPriceRange([0, PRICE_MAX])
+									}}
+								>
+									Clear filters
+								</button>
+							)}
+							<button type="button" className="nm-btn nm-btn--dark" onClick={handleCreateListing}>
+								<Icon name="plus" size={18} strokeWidth={2.6} />
+								Sell an item
+							</button>
 						</div>
 					</div>
-					<div className="flex justify-end p-4 gap-2">
-						<Button 
-							variant="outline" 
-							className="border-gray-300 dark:border-gray-300"
+				)}
+
+				{totalPages > 1 && (
+					<nav aria-label="Pages" className="mt-10 flex items-center justify-center gap-2">
+						<button
+							type="button"
+							className="nm-btn nm-btn--line nm-btn--icon"
+							aria-label="Previous page"
+							disabled={currentPage <= 1}
+							onClick={() => handlePageChange(currentPage - 1)}
+						>
+							<Icon name="back" />
+						</button>
+						<span className="px-3 font-bold">
+							{currentPage} / {totalPages}
+						</span>
+						<button
+							type="button"
+							className="nm-btn nm-btn--line nm-btn--icon"
+							aria-label="Next page"
+							disabled={currentPage >= totalPages}
+							onClick={() => handlePageChange(currentPage + 1)}
+						>
+							<Icon name="next" />
+						</button>
+					</nav>
+				)}
+			</section>
+
+			{/* Price filter */}
+			<Sheet open={showPriceFilter} onOpenChange={setShowPriceFilter}>
+				<SheetContent className="bg-white">
+					<SheetHeader>
+						<SheetTitle className="nm-title nm-title--sm text-left">Filters</SheetTitle>
+					</SheetHeader>
+					<div className="space-y-4 py-8">
+						<Label htmlFor="price-range" className="block text-sm font-bold">
+							Price: {formatPrice(priceRange[0])} to {priceRange[1] >= PRICE_MAX ? "any" : formatPrice(priceRange[1])}
+						</Label>
+						<Slider id="price-range" value={priceRange} onValueChange={setPriceRange} min={0} max={PRICE_MAX} step={250} />
+						<div className="flex justify-between text-xs text-nm-muted">
+							<span>{formatPrice(0)}</span>
+							<span>{formatPrice(PRICE_MAX)}+</span>
+						</div>
+					</div>
+					<div className="flex gap-3">
+						<button
+							type="button"
+							className="nm-btn nm-btn--line flex-1"
 							onClick={() => {
-								setPriceRange([0, 2000])
+								setPriceRange([0, PRICE_MAX])
 								setShowPriceFilter(false)
 							}}
 						>
 							Reset
-						</Button>
-						<Button
-							onClick={() => setShowPriceFilter(false)}
-							className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600"
-						>
-							Apply Filter
-						</Button>
+						</button>
+						<button type="button" className="nm-btn nm-btn--dark flex-1" onClick={() => setShowPriceFilter(false)}>
+							Show results
+						</button>
 					</div>
 				</SheetContent>
 			</Sheet>
 
-			{/* Location Popup */}
 			<LocationPopup
 				isOpen={showLocationPopup}
 				onClose={handleLocationPopupClose}
 				onLocationSelect={handleLocationSelect}
 				locationData={locationData}
 			/>
-		</div>
+		</AppShell>
 	)
 }

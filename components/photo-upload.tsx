@@ -429,7 +429,7 @@ export function PhotoUpload({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2">
-                  <MapPin className="h-4 w-4 text-blue-500" />
+                  <MapPin className="h-4 w-4 text-nm-ink" />
                   <Label className="text-sm font-medium">Location Settings</Label>
                 </div>
                 <Badge variant={locationEnabled ? "default" : "secondary"}>
@@ -479,10 +479,10 @@ export function PhotoUpload({
             <div
               {...getRootProps()}
               className={`
-                border-2 border-dashed rounded-lg p-4 sm:p-6 lg:p-8 text-center cursor-pointer transition-colors touch-manipulation
+                border-2 border-dashed rounded-[14px] p-4 sm:p-6 lg:p-8 text-center cursor-pointer transition-colors touch-manipulation
                 ${isDragActive 
-                  ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' 
-                  : 'border-gray-300 hover:border-gray-400 dark:border-gray-600 active:border-blue-500'
+                  ? 'border-nm-ink bg-nm-sky' 
+                  : 'border-nm-ink bg-nm-sky/50 hover:bg-nm-sky'
                 }
               `}
             >
@@ -492,11 +492,11 @@ export function PhotoUpload({
               <div className="flex flex-col items-center">
                 <div className="mb-3 sm:mb-4">
                   {isDragActive ? (
-                    <Upload className="h-8 w-8 sm:h-10 sm:w-10 lg:h-12 lg:w-12 mx-auto text-blue-500 animate-bounce" />
+                    <Upload className="h-8 w-8 sm:h-10 sm:w-10 lg:h-12 lg:w-12 mx-auto text-nm-ink animate-bounce" />
                   ) : (
                     <div className="relative">
                       <Camera className="h-8 w-8 sm:h-10 sm:w-10 lg:h-12 lg:w-12 mx-auto text-gray-400" />
-                      <Upload className="h-4 w-4 sm:h-5 sm:w-5 absolute -top-1 -right-1 text-blue-500" />
+                      <Upload className="h-4 w-4 sm:h-5 sm:w-5 absolute -top-1 -right-1 text-nm-ink" />
                     </div>
                   )}
                 </div>
@@ -521,7 +521,7 @@ export function PhotoUpload({
                       JPG, PNG, GIF, WebP supported
                     </p>
                     {enableLocation && locationEnabled && (
-                      <p className="text-xs text-blue-500">
+                      <p className="text-xs text-nm-ink">
                         📍 Location will be captured automatically
                       </p>
                     )}
@@ -586,7 +586,7 @@ export function PhotoUpload({
                         />
                       ) : upload.status === 'uploading' ? (
                         <div className="w-12 h-12 sm:w-14 sm:h-14 lg:w-16 lg:h-16 bg-gray-100 dark:bg-gray-800 rounded border flex items-center justify-center">
-                          <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                          <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-nm-ink"></div>
                         </div>
                       ) : (
                         <div className="w-12 h-12 sm:w-14 sm:h-14 lg:w-16 lg:h-16 bg-gray-100 dark:bg-gray-800 rounded border flex items-center justify-center">
@@ -609,7 +609,7 @@ export function PhotoUpload({
                       {/* Location Info */}
                       {upload.location && (
                         <div className="space-y-1">
-                          <div className="flex items-center space-x-1 text-xs text-blue-600">
+                          <div className="flex items-center space-x-1 text-xs text-nm-ink">
                             <MapPin className="h-3 w-3" />
                             <span className="truncate">{upload.location.address}</span>
                           </div>

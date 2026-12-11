@@ -171,7 +171,7 @@ export function PhotoGallery({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-2">
-          <Layers className="h-5 w-5 text-blue-500" />
+          <Layers className="h-5 w-5 text-nm-ink" />
           <h3 className="text-lg font-semibold">Photo Gallery</h3>
           <Badge variant="secondary">{filteredPhotos.length} photos</Badge>
         </div>
@@ -393,7 +393,7 @@ export function PhotoGallery({
               {selectedPhoto.location && (
                 <div className="mt-4 space-y-2">
                   <div className="flex items-center space-x-2">
-                    <MapPin className="h-4 w-4 text-blue-500" />
+                    <MapPin className="h-4 w-4 text-nm-ink" />
                     <span className="font-medium">Location</span>
                   </div>
                   <p className="text-sm text-muted-foreground">{selectedPhoto.location.address}</p>

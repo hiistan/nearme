@@ -2,11 +2,7 @@
 
 import React, { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Button } from "@components/ui/button"
-import { Input } from "@components/ui/input"
-import { Label } from "@components/ui/label"
-import { Card, CardContent, CardHeader, CardTitle } from "@components/ui/card"
-import { Separator } from "@components/ui/separator"
+import { AuthLayout, GoogleMark, OrDivider } from "@/components/auth-layout"
 import { Eye, EyeOff } from "lucide-react"
 import Link from "next/link"
 import { serverTimestamp } from "firebase/firestore";
@@ -69,7 +65,7 @@ export default function SignupPage() {
       try {
         await createNotification({
           type: 'system',
-          title: 'Welcome to Local Marketplace!',
+          title: 'Welcome to Near Me!',
           message: `Your account has been created successfully, ${formData.firstName}!`,
           userId: userCredential.user.uid
         })
@@ -128,7 +124,7 @@ export default function SignupPage() {
         try {
           await createNotification({
             type: 'system',
-            title: 'Welcome to Local Marketplace!',
+            title: 'Welcome to Near Me!',
             message: `Your account has been created successfully, ${result.user.displayName || 'User'}!`,
             userId: result.user.uid
           })
@@ -152,145 +148,71 @@ export default function SignupPage() {
     }
   }
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-2 sm:p-4">
-      <Card className="w-full max-w-md mx-2 sm:mx-4">
-        <CardHeader className="text-center p-4 sm:p-6">
-          <CardTitle className="text-lg sm:text-xl lg:text-2xl font-bold text-blue-600">Create Account</CardTitle>
-          <p className="text-muted-foreground text-sm sm:text-base">Join your local marketplace</p>
-        </CardHeader>
-
-        <CardContent className="p-4 sm:p-6">
-          <form onSubmit={handleSignup} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="firstName" className="text-sm sm:text-base">
-                  First Name
-                </Label>
-                <Input
-                  id="firstName"
-                  name="firstName"
-                  placeholder="John"
-                  value={formData.firstName}
-                  onChange={handleInputChange}
-                  required
-                  className="text-sm sm:text-base h-10 sm:h-11"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="lastName" className="text-sm sm:text-base">
-                  Last Name
-                </Label>
-                <Input
-                  id="lastName"
-                  name="lastName"
-                  placeholder="Doe"
-                  value={formData.lastName}
-                  onChange={handleInputChange}
-                  required
-                  className="text-sm sm:text-base h-10 sm:h-11"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-sm sm:text-base">
-                Email
-              </Label>
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                placeholder="john@example.com"
-                value={formData.email}
-                onChange={handleInputChange}
-                required
-                className="text-sm sm:text-base h-10 sm:h-11"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password" className="text-sm sm:text-base">
-                Password
-              </Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Create a password"
-                  value={formData.password}
-                  onChange={handleInputChange}
-                  required
-                  className="text-sm sm:text-base h-10 sm:h-11 pr-10"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="absolute right-0 top-0 h-10 sm:h-11 w-10 sm:w-11"
-                  onClick={() => setShowPassword(!showPassword)}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </Button>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="confirmPassword" className="text-sm sm:text-base">
-                Confirm Password
-              </Label>
-              <div className="relative">
-                <Input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type={showConfirmPassword ? "text" : "password"}
-                  placeholder="Confirm your password"
-                  value={formData.confirmPassword}
-                  onChange={handleInputChange}
-                  required
-                  className="text-sm sm:text-base h-10 sm:h-11 pr-10"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="absolute right-0 top-0 h-10 sm:h-11 w-10 sm:w-11"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                >
-                  {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </Button>
-              </div>
-            </div>
-
-            <Button type="submit" className="w-full h-10 sm:h-11" disabled={isLoading} size="lg">
-              {isLoading ? "Creating account..." : "Create Account"}
-            </Button>
-            {error && <div className="text-red-500 text-sm text-center">{error}</div>}
-          </form>
-
-          <Separator className="my-6" />
-
-          <div className="space-y-3 sm:space-y-4">
-            <Button
-              variant="outline"
-              className="w-full h-10 sm:h-11"
-              size="lg"
-              onClick={handleGoogleSignup}
-              disabled={isLoading}
-            >
-              Continue with Google
-            </Button>
-          </div>
-
-          <div className="mt-6 text-center text-sm">
-            Already have an account?{" "}
-            <Link href="/auth/login" className="text-blue-600 hover:underline">
-              Sign in
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
+  const pwField = (name: "password" | "confirmPassword", label: string, shown: boolean, toggle: () => void) => (
+    <div className="nm-field">
+      <label htmlFor={name}>{label}</label>
+      <div className="relative">
+        <input
+          id={name}
+          name={name}
+          className="nm-input pr-12"
+          type={shown ? "text" : "password"}
+          autoComplete="new-password"
+          value={formData[name]}
+          onChange={handleInputChange}
+          required
+        />
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={shown ? "Hide password" : "Show password"}
+          className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-nm-muted"
+        >
+          {shown ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+        </button>
+      </div>
     </div>
+  )
+
+  return (
+    <AuthLayout title="Create account" intro="It takes a minute. Then you can sell, save and message sellers.">
+      <form onSubmit={handleSignup} className="flex flex-col gap-[18px]" noValidate>
+        <div className="grid grid-cols-2 gap-4">
+          <label className="nm-field">
+            First name
+            <input className="nm-input" name="firstName" autoComplete="given-name" value={formData.firstName} onChange={handleInputChange} required />
+          </label>
+          <label className="nm-field">
+            Last name
+            <input className="nm-input" name="lastName" autoComplete="family-name" value={formData.lastName} onChange={handleInputChange} required />
+          </label>
+        </div>
+        <label className="nm-field">
+          Email
+          <input className="nm-input" type="email" name="email" autoComplete="email" value={formData.email} onChange={handleInputChange} required />
+        </label>
+        {pwField("password", "Password", showPassword, () => setShowPassword(!showPassword))}
+        {pwField("confirmPassword", "Confirm password", showConfirmPassword, () => setShowConfirmPassword(!showConfirmPassword))}
+        {error && (
+          <p className="nm-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="nm-btn nm-btn--dark" disabled={isLoading}>
+          {isLoading ? "Creating your account…" : "Create account"}
+        </button>
+      </form>
+      <OrDivider />
+      <button type="button" className="nm-btn nm-btn--line" onClick={handleGoogleSignup} disabled={isLoading}>
+        <GoogleMark />
+        Continue with Google
+      </button>
+      <p className="mt-1 text-[15px]">
+        Already have an account?{" "}
+        <Link href="/auth/login" className="font-bold underline">
+          Sign in
+        </Link>
+      </p>
+    </AuthLayout>
   )
 }
