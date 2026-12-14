@@ -53,9 +53,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   // Prevent flashing content while auth state is resolving or redirecting
   if (!isReady || redirecting) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-white" role="status" aria-label="Loading">
-        <p className="nm-title">Near me</p>
-      </div>
+      // No loading screen: a plain page in the site's background colour for the moment sign-in is checked
+      <div className="min-h-[100dvh] bg-[#FDF9F3]" aria-busy="true" />
     )
   }
 
