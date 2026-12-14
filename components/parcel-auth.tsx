@@ -12,6 +12,7 @@ import Link from "next/link"
 import { fraunces, jakarta, plexMono } from "@/lib/fonts"
 import { LOCATION_NAMES } from "@/lib/constants"
 import "@/app/auth/parcel-auth.css"
+import { bootIntro } from "@/lib/boot-intro"
 
 
 export type AuthMode = "login" | "signup" | "reset"
@@ -35,8 +36,6 @@ interface ParcelAuthProps {
   onReset?: (email: string) => Promise<void>
 }
 
-// Module state resets on every page load, so a reload plays the intro again
-let introPlayedThisLoad = false
 const AREAS = LOCATION_NAMES.filter((l) => l !== "All Locations")
 
 /* ---------- small inline icons (Material Symbols look-alikes) ---------- */
@@ -315,10 +314,54 @@ const PHOTO_RIGHT = "/auth/package-angle-right.webp"
 const PHOTO_LEFT = "/auth/package-angle-left.webp"
 const INTRO_MS = 4900
 
+/** The walking-to-pickup scene: wordmark on top, the street grounded at the bottom */
+function PickupIntroScene({ hidden = false }: { hidden?: boolean }) {
+  return (
+    <section
+      aria-label="Walking to pick up a package"
+      className={`intro-scene is-playing ${hidden ? "is-hidden" : ""} absolute inset-0 z-30 flex flex-col items-center justify-between overflow-hidden bg-[#FDF9F3]`}
+    >
+      <div className="relative z-10 flex items-center justify-center gap-2 pt-6 sm:pt-8">
+        <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-[#95002A] text-white shadow-sm">
+          <I.nearMe className="h-5 w-5" />
+        </span>
+        <span className="font-[family-name:var(--pa-display)] text-[24px] font-semibold leading-[30px] tracking-[-0.15px]">near me</span>
+      </div>
+      <div className="flex w-full items-end justify-center pb-4 sm:pb-0">
+        <NeighbourhoodScene />
+      </div>
+    </section>
+  )
+}
+
+/**
+ * The site's load screen: the pickup intro plays over everything on every full page load (refresh),
+ * signed in or not. Then it fades away to reveal the app, or the package page when signed out.
+ */
+export function BootIntro({ onDone }: { onDone: () => void }) {
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    const fade = setTimeout(() => {
+      setHidden(true)
+      bootIntro.finish()
+    }, INTRO_MS)
+    const end = setTimeout(onDone, INTRO_MS + 480)
+    return () => {
+      clearTimeout(fade)
+      clearTimeout(end)
+    }
+  }, [onDone])
+  return (
+    <div className={`pa-root ${fraunces.variable} ${jakarta.variable} ${plexMono.variable} fixed inset-0 z-[100] font-[family-name:var(--pa-body)] text-[#1C1C18] antialiased`} role="status" aria-label="Loading Near Me">
+      <PickupIntroScene hidden={hidden} />
+    </div>
+  )
+}
+
+
 export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: ParcelAuthProps) {
-  const [phase, setPhase] = useState<"intro" | "package">(mode === "reset" ? "package" : "intro")
+  const [phase, setPhase] = useState<"waiting" | "intro" | "package">(() => (mode === "reset" || bootIntro.isDone() ? "package" : "waiting"))
   const [introRun, setIntroRun] = useState(0)
-  const [introPlaying, setIntroPlaying] = useState(true)
   const [formOpen, setFormOpen] = useState(mode !== "login")
   const [tab, setTab] = useState<"login" | "signup">(mode === "signup" ? "signup" : "login")
   const [tilt, setTilt] = useState({ x: 0, y: 0 })
@@ -345,31 +388,27 @@ export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: Parce
     setTilt({ x: 0, y: 0 })
     setFormOpen(false)
     setPhase("intro")
-    setIntroPlaying(true)
     setIntroRun((n) => n + 1) // remounts the scene so the CSS animations restart
     timer.current = setTimeout(reveal, INTRO_MS)
   }, [reveal])
 
-  // The intro is the site's load screen: it plays on every fresh page load (or reload) while signed out.
-  // Moving between sign in and sign up inside the app doesn't replay it.
+  // The pickup intro itself plays as the site's load screen (see BootIntro in the auth gate).
+  // The package rises as soon as that intro finishes.
   useEffect(() => {
-    if (mode === "reset") return
-    if (introPlayedThisLoad) {
-      reveal()
+    if (phase !== "waiting") return
+    if (bootIntro.isDone()) {
+      setPhase("package")
       return
     }
-    introPlayedThisLoad = true
-    // Start on the next frame, as soon as the scene is on screen
-    const frame = requestAnimationFrame(() => {
-      setIntroRun((n) => n + 1)
-      setIntroPlaying(true)
-      timer.current = setTimeout(reveal, INTRO_MS)
-    })
-    return () => {
-      cancelAnimationFrame(frame)
+    return bootIntro.subscribe(() => setPhase("package"))
+  }, [phase])
+
+  useEffect(
+    () => () => {
       if (timer.current) clearTimeout(timer.current)
-    }
-  }, [mode, reveal])
+    },
+    [],
+  )
 
   // Focus the first field when the label opens
   useEffect(() => {
@@ -464,21 +503,7 @@ export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: Parce
       <main className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden">
         {/* PHASE 1: walking-to-pickup intro, grounded at the bottom of the screen */}
         {phase === "intro" && (
-          <section
-            key={introRun}
-            aria-label="Walking to pick up a package"
-            className={`intro-scene ${introPlaying ? "is-playing" : ""} absolute inset-0 z-30 flex flex-col items-center justify-between overflow-hidden bg-[#FDF9F3]`}
-          >
-            <div className="relative z-10 flex items-center justify-center gap-2 pt-6 sm:pt-8">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-[#95002A] text-white shadow-sm">
-                <I.nearMe className="h-5 w-5" />
-              </span>
-              <span className="font-[family-name:var(--pa-display)] text-[24px] font-semibold leading-[30px] tracking-[-0.15px]">near me</span>
-            </div>
-            <div className="flex w-full items-end justify-center pb-4 sm:pb-0">
-              <NeighbourhoodScene />
-            </div>
-          </section>
+          <PickupIntroScene key={introRun} />
         )}
 
         {/* PHASE 2: one tilting 3D package with the white label */}

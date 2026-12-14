@@ -1,9 +1,11 @@
 "use client"
 
-import React, { useEffect, useState } from "react"
+import React, { useCallback, useEffect, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { onAuthStateChanged, type User } from "firebase/auth"
 import { auth } from "@/app/firebase"
+import { BootIntro } from "@/components/parcel-auth"
+import { bootIntro } from "@/lib/boot-intro"
 
 const AUTH_ROUTE_PREFIX = "/auth"
 
@@ -17,6 +19,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const [isReady, setIsReady] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [redirecting, setRedirecting] = useState(false)
+  // The pickup intro is the load screen for every full page load
+  const [booting, setBooting] = useState(() => !bootIntro.isDone())
+  const endBoot = useCallback(() => setBooting(false), [])
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
@@ -50,6 +55,29 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     setRedirecting(false)
   }, [isReady, user, pathname, router])
 
+  return (
+    <>
+      <GateContent isReady={isReady} redirecting={redirecting} user={user} pathname={pathname}>
+        {children}
+      </GateContent>
+      {booting && <BootIntro onDone={endBoot} />}
+    </>
+  )
+}
+
+function GateContent({
+  isReady,
+  redirecting,
+  user,
+  pathname,
+  children,
+}: {
+  isReady: boolean
+  redirecting: boolean
+  user: User | null
+  pathname: string
+  children: React.ReactNode
+}) {
   // Prevent flashing content while auth state is resolving or redirecting
   if (!isReady || redirecting) {
     return (
@@ -66,5 +94,3 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   return <>{children}</>
 }
-
-
