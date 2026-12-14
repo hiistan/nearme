@@ -313,11 +313,12 @@ function NeighbourhoodScene() {
 const PHOTO_FRONT = "/auth/package-front.webp"
 const PHOTO_RIGHT = "/auth/package-angle-right.webp"
 const PHOTO_LEFT = "/auth/package-angle-left.webp"
-const INTRO_MS = 3000
+const INTRO_MS = 4900
 
 export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: ParcelAuthProps) {
   const [phase, setPhase] = useState<"intro" | "package">(mode === "reset" ? "package" : "intro")
   const [introRun, setIntroRun] = useState(0)
+  const [introPlaying, setIntroPlaying] = useState(mode === "reset")
   const [formOpen, setFormOpen] = useState(mode !== "login")
   const [tab, setTab] = useState<"login" | "signup">(mode === "signup" ? "signup" : "login")
   const [tilt, setTilt] = useState({ x: 0, y: 0 })
@@ -344,6 +345,7 @@ export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: Parce
     setTilt({ x: 0, y: 0 })
     setFormOpen(false)
     setPhase("intro")
+    setIntroPlaying(true)
     setIntroRun((n) => n + 1) // remounts the scene so the CSS animations restart
     timer.current = setTimeout(reveal, INTRO_MS)
   }, [reveal])
@@ -355,12 +357,19 @@ export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: Parce
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     if (reduced || introPlayedThisLoad) {
       reveal()
-    } else {
-      introPlayedThisLoad = true
+      return
+    }
+    introPlayedThisLoad = true
+    // Start walking once the page (photos, fonts) has finished loading
+    const begin = () => {
       setIntroRun((n) => n + 1)
+      setIntroPlaying(true)
       timer.current = setTimeout(reveal, INTRO_MS)
     }
+    if (document.readyState === "complete") begin()
+    else window.addEventListener("load", begin, { once: true })
     return () => {
+      window.removeEventListener("load", begin)
       if (timer.current) clearTimeout(timer.current)
     }
   }, [mode, reveal])
@@ -461,15 +470,15 @@ export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: Parce
           <section
             key={introRun}
             aria-label="Walking to pick up a package"
-            className="intro-scene is-playing absolute inset-0 z-30 flex flex-col items-center justify-between overflow-hidden bg-[#FDF9F3]"
+            className={`intro-scene ${introPlaying ? "is-playing" : ""} absolute inset-0 z-30 flex flex-col items-center justify-between overflow-hidden bg-[#FDF9F3]`}
           >
-            <div className="relative z-10 flex items-center justify-center gap-2 pt-8">
+            <div className="relative z-10 flex items-center justify-center gap-2 pt-6 sm:pt-8">
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-[#95002A] text-white shadow-sm">
                 <I.nearMe className="h-5 w-5" />
               </span>
               <span className="font-[family-name:var(--pa-display)] text-[24px] font-semibold leading-[30px] tracking-[-0.15px]">near me</span>
             </div>
-            <div className="flex w-full items-end justify-center">
+            <div className="flex w-full items-end justify-center pb-4 sm:pb-0">
               <NeighbourhoodScene />
             </div>
           </section>
@@ -477,7 +486,7 @@ export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: Parce
 
         {/* PHASE 2: one tilting 3D package with the white label */}
         <section
-          className={`package-experience flex w-full flex-col items-center justify-center px-4 py-6 md:px-8 ${phase === "package" ? "is-ready" : "is-waiting"}`}
+          className={`package-experience flex w-full flex-col items-center justify-center px-4 py-4 sm:px-8 sm:py-6 ${phase === "package" ? "is-ready" : "is-waiting"}`}
           aria-hidden={phase !== "package"}
           onMouseMove={onMouseMove}
           onMouseLeave={resetTilt}
@@ -486,7 +495,7 @@ export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: Parce
             ref={stageRef}
             data-form-open={formOpen}
             className={`package-stage relative flex w-full max-w-2xl select-none flex-col items-center justify-center transition-[min-height] duration-300 ${
-              tall ? "min-h-[600px]" : "min-h-[440px] md:min-h-[520px]"
+              tall ? "min-h-[600px]" : "min-h-[360px] sm:min-h-[460px] md:min-h-[520px]"
             }`}
           >
             {/* Package photos. On phones the photo is wider than the screen so the bag stays a good size. */}
@@ -527,7 +536,7 @@ export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: Parce
               id="label-open-sheet"
               ref={sheetRef}
               aria-hidden={!formOpen}
-              className="label-open-sheet absolute z-30 w-full max-w-sm rounded-lg border border-[#E3BDBF]/60 bg-white p-5 shadow-xl md:p-6"
+              className="label-open-sheet absolute z-30 w-full max-w-[calc(100vw-2rem)] rounded-lg border border-[#E3BDBF]/60 bg-white p-4 shadow-xl sm:max-w-sm sm:p-6"
             >
               <div className="mb-4 flex items-center justify-between gap-2">
                 <span className={`${monoLabel} text-[#5B4041]`}>Near me • parcel #NM-4092</span>
