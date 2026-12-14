@@ -318,7 +318,7 @@ const INTRO_MS = 4900
 export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: ParcelAuthProps) {
   const [phase, setPhase] = useState<"intro" | "package">(mode === "reset" ? "package" : "intro")
   const [introRun, setIntroRun] = useState(0)
-  const [introPlaying, setIntroPlaying] = useState(mode === "reset")
+  const [introPlaying, setIntroPlaying] = useState(true)
   const [formOpen, setFormOpen] = useState(mode !== "login")
   const [tab, setTab] = useState<"login" | "signup">(mode === "signup" ? "signup" : "login")
   const [tilt, setTilt] = useState({ x: 0, y: 0 })
@@ -354,22 +354,19 @@ export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: Parce
   // Moving between sign in and sign up inside the app doesn't replay it.
   useEffect(() => {
     if (mode === "reset") return
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-    if (reduced || introPlayedThisLoad) {
+    if (introPlayedThisLoad) {
       reveal()
       return
     }
     introPlayedThisLoad = true
-    // Start walking once the page (photos, fonts) has finished loading
-    const begin = () => {
+    // Start on the next frame, as soon as the scene is on screen
+    const frame = requestAnimationFrame(() => {
       setIntroRun((n) => n + 1)
       setIntroPlaying(true)
       timer.current = setTimeout(reveal, INTRO_MS)
-    }
-    if (document.readyState === "complete") begin()
-    else window.addEventListener("load", begin, { once: true })
+    })
     return () => {
-      window.removeEventListener("load", begin)
+      cancelAnimationFrame(frame)
       if (timer.current) clearTimeout(timer.current)
     }
   }, [mode, reveal])

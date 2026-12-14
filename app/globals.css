@@ -265,7 +265,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+  /* The sign-in pickup intro always plays, so it is left out of this */
+  :where(:not(.pa-root *)), ::before, ::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
 }
 
 /* Card tints cycle low → kraft interior → container, as in the design */

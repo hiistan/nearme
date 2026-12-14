@@ -182,24 +182,3 @@
       pointer-events: none;
       transform: translateY(10px) scale(0.96);
     }
-
-    @media (prefers-reduced-motion: reduce) {
-      .pa-root .intro-scene,
-      .pa-root .package-experience,
-      .pa-root .walker-group,
-      .pa-root .walker-body,
-      .pa-root .leg-front,
-      .pa-root .leg-back,
-      .pa-root .arm-front,
-      .pa-root .arm-back,
-      .pa-root .ground-parcel,
-      .pa-root .pickup-halo,
-      .pa-root .package-3d,
-      .pa-root .label-open-sheet {
-        animation: none !important;
-        transition: none !important;
-      }
-    }
-
-/* Keep the walker out of sight until the walk starts (after the page has loaded) */
-.pa-root .intro-scene:not(.is-playing) .walker-group { opacity: 0; }
