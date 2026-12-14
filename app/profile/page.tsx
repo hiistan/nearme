@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { onAuthStateChanged, updatePassword, type User } from "firebase/auth"
+import { onAuthStateChanged, signOut, updatePassword, type User } from "firebase/auth"
 import { collection, deleteDoc, doc, getDoc, getDocs, query, where } from "firebase/firestore"
 import { auth, db } from "@/app/firebase"
 import { getUserDisplayName, getUserProfile, updateUserProfile, type UserProfile } from "@/lib/user-utils"
@@ -11,15 +11,17 @@ import { useFavorites } from "@/lib/favorites"
 import { AppShell } from "@/components/app-shell"
 import { Icon } from "@/components/nm-icons"
 import { ProductCard, ProductCardSkeleton, type ProductCardProduct } from "@/components/product-card"
+import { ItemQuickView } from "@/components/item-quick-view"
+import { useToast } from "@/components/toast"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
-type Tab = "listings" | "saved" | "settings"
+type Tab = "listings" | "saved"
 
 function ProfileContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const initialTab = (searchParams.get("tab") as Tab) || "listings"
-  const [tab, setTab] = useState<Tab>(["listings", "saved", "settings"].includes(initialTab) ? initialTab : "listings")
+  const toast = useToast()
+  const [tab, setTab] = useState<Tab>(searchParams.get("tab") === "saved" ? "saved" : "listings")
 
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<UserProfile | null>(null)
@@ -27,21 +29,21 @@ function ProfileContent() {
   const [listings, setListings] = useState<ProductCardProduct[]>([])
   const [saved, setSaved] = useState<ProductCardProduct[]>([])
   const [savedLoading, setSavedLoading] = useState(false)
+  const [rating, setRating] = useState<{ avg: number; count: number } | null>(null)
+  const [quickId, setQuickId] = useState<string | null>(null)
   const favorites = useFavorites(user?.uid)
 
-  // edit profile
+  // edit profile + password
   const [editOpen, setEditOpen] = useState(false)
   const [edit, setEdit] = useState({ displayName: "", username: "", location: "", bio: "" })
   const [saving, setSaving] = useState(false)
   const [editError, setEditError] = useState("")
-
-  // password
   const [newPassword, setNewPassword] = useState("")
   const [passwordMsg, setPasswordMsg] = useState("")
   const [passwordLoading, setPasswordLoading] = useState(false)
 
   useEffect(() => {
-    setTab(((searchParams.get("tab") as Tab) || "listings") as Tab)
+    setTab(searchParams.get("tab") === "saved" ? "saved" : "listings")
   }, [searchParams])
 
   useEffect(() => {
@@ -52,24 +54,28 @@ function ProfileContent() {
       }
       setUser(u)
       try {
-        const [p, snap] = await Promise.all([
-          getUserProfile(u),
-          getDocs(query(collection(db, "products"), where("userId", "==", u.uid))),
-        ])
+        const [p, snap] = await Promise.all([getUserProfile(u), getDocs(query(collection(db, "products"), where("userId", "==", u.uid)))])
         setProfile(p)
         setListings(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as ProductCardProduct))
       } finally {
         setLoading(false)
       }
+      // Rating from reviews other people left
+      getDocs(query(collection(db, "userReviews"), where("userId", "==", u.uid)))
+        .then((r) => {
+          const scores = r.docs.map((d) => Number(d.data().rating)).filter((n) => n > 0)
+          setRating(scores.length ? { avg: scores.reduce((a, b) => a + b, 0) / scores.length, count: scores.length } : null)
+        })
+        .catch(() => setRating(null))
     })
   }, [router])
 
-  // Load saved listings whenever the saved ids change
+  // Saved listings follow the saved ids
   const savedKey = favorites.ids.join(",")
   useEffect(() => {
     if (!user) return
     const ids = favorites.ids.slice(0, 40)
-    if (ids.length === 0) {
+    if (!ids.length) {
       setSaved([])
       return
     }
@@ -77,8 +83,7 @@ function ProfileContent() {
     setSavedLoading(true)
     Promise.all(ids.map((id) => getDoc(doc(db, "products", id)).catch(() => null)))
       .then((snaps) => {
-        if (cancelled) return
-        setSaved(snaps.filter((s) => s && s.exists()).map((s) => ({ id: s!.id, ...s!.data() }) as ProductCardProduct))
+        if (!cancelled) setSaved(snaps.filter((s) => s && s.exists()).map((s) => ({ id: s!.id, ...s!.data() }) as ProductCardProduct))
       })
       .finally(() => !cancelled && setSavedLoading(false))
     return () => {
@@ -88,10 +93,14 @@ function ProfileContent() {
   }, [user, savedKey])
 
   const name = getUserDisplayName(user, profile)
+  const joined = profile?.joinedAt ? new Date(profile.joinedAt as never) : null
+  const joinedText = joined && !isNaN(joined.getTime()) ? joined.toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : null
+  const items = tab === "saved" ? saved : listings
+  const quickProduct = quickId ? [...listings, ...saved].find((p) => p.id === quickId) || null : null
 
   const selectTab = (t: Tab) => {
     setTab(t)
-    router.replace(t === "listings" ? "/profile" : `/profile?tab=${t}`, { scroll: false })
+    router.replace(t === "listings" ? "/profile" : "/profile?tab=saved", { scroll: false })
   }
 
   const openEdit = () => {
@@ -102,6 +111,8 @@ function ProfileContent() {
       bio: profile?.bio || "",
     })
     setEditError("")
+    setPasswordMsg("")
+    setNewPassword("")
     setEditOpen(true)
   }
 
@@ -114,24 +125,15 @@ function ProfileContent() {
     if (ok) {
       setProfile((p) => (p ? { ...p, ...edit } : p))
       setEditOpen(false)
+      toast("Profile saved")
     } else {
       setEditError("Your profile wasn’t saved. Try again in a moment.")
     }
   }
 
-  const deleteListing = async (id: string) => {
-    if (!confirm("Delete this listing? This can’t be undone.")) return
-    try {
-      await deleteDoc(doc(db, "products", id))
-      setListings((prev) => prev.filter((x) => x.id !== id))
-    } catch {
-      alert("The listing wasn’t deleted. Try again.")
-    }
-  }
-
   const changePassword = async () => {
-    if (!auth.currentUser || newPassword.length < 6) {
-      setPasswordMsg("Use at least 6 characters.")
+    if (!auth.currentUser || newPassword.length < 8) {
+      setPasswordMsg("Use at least 8 characters.")
       return
     }
     setPasswordLoading(true)
@@ -140,183 +142,138 @@ function ProfileContent() {
       await updatePassword(auth.currentUser, newPassword)
       setPasswordMsg("Password changed.")
       setNewPassword("")
-    } catch (err: any) {
-      setPasswordMsg(
-        err?.code === "auth/requires-recent-login"
-          ? "For your security, sign out and sign in again, then change your password."
-          : "Your password wasn’t changed. Try again."
-      )
+    } catch (err: unknown) {
+      const code = typeof err === "object" && err && "code" in err ? (err as { code: string }).code : ""
+      setPasswordMsg(code === "auth/requires-recent-login" ? "For your security, log out and log in again, then change your password." : "Your password wasn’t changed. Try again.")
     } finally {
       setPasswordLoading(false)
     }
   }
 
-  const signOut = async () => {
-    await auth.signOut()
+  const deleteListing = async (id: string) => {
+    if (!confirm("Delete this listing? This can’t be undone.")) return
+    try {
+      await deleteDoc(doc(db, "products", id))
+      setListings((prev) => prev.filter((x) => x.id !== id))
+      setQuickId(null)
+      toast("Listing deleted")
+    } catch {
+      toast("The listing wasn’t deleted. Try again.")
+    }
+  }
+
+  const logOut = async () => {
+    await signOut(auth)
     router.push("/auth/login")
   }
 
-  const joined = profile?.joinedAt ? new Date(profile.joinedAt as any) : null
-  const joinedText = joined && !isNaN(joined.getTime()) ? joined.toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : null
-
-  const cardHandlers = (p: ProductCardProduct) => ({
-    onProductClick: () => router.push(`/products/${p.id}`),
-    onFavoriteClick: () => favorites.toggle(p.id),
-    onMessageClick: () => router.push(`/products/${p.id}`),
-    onDeleteClick: () => deleteListing(p.id),
-    onUserClick: () => router.push(`/user/${p.userId}`),
-    isLoggedIn: true,
-    userProfile: null,
-  })
-
-  const grid = (items: ProductCardProduct[], owner: boolean, emptyTitle: string, emptyText: string, cta?: React.ReactNode) =>
-    items.length === 0 ? (
-      <div className="flex flex-col items-start gap-3 rounded-2xl bg-nm-sky px-6 py-10">
-        <h2 className="text-lg font-bold">{emptyTitle}</h2>
-        <p className="max-w-prose text-nm-muted">{emptyText}</p>
-        {cta}
-      </div>
-    ) : (
-      <div className="nm-grid">
-        {items.map((p) => (
-          <ProductCard key={p.id} product={p} {...cardHandlers(p)} isOwner={owner} isFavorited={favorites.isFavorite(p.id)} />
-        ))}
-      </div>
-    )
-
   return (
     <AppShell active={tab === "saved" ? "saved" : "you"}>
-      <div className="mx-auto max-w-[1200px] px-4 pb-12 pt-4 md:px-7 md:pt-7 xl:box-content xl:px-10 xl:pt-10">
-        {/* Header */}
-        <div className="flex flex-col items-start gap-4 rounded-[20px] bg-nm-peach p-4 md:flex-row md:items-center md:gap-6 md:p-7 xl:p-10">
-          <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-nm-ink text-[26px] font-bold text-white md:h-24 md:w-24 md:text-[32px] xl:h-28 xl:w-28 xl:text-[37px]">
-            {profile?.avatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={profile.avatar} alt="" className="h-full w-full object-cover" />
-            ) : (
-              initials(name)
-            )}
-          </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <h1 className="flex items-center gap-2 text-[22px] font-bold md:text-[28px]">
-              {loading ? <span className="h-7 w-40 animate-pulse rounded bg-white/60" /> : name}
-              {profile?.verified && (
-                <span title="Verified" className="text-nm-ink">
-                  <Icon name="check" size={22} />
-                  <span className="sr-only">Verified</span>
-                </span>
+      <section className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 md:px-8">
+        {/* Header card */}
+        <div className="nm-panel flex flex-wrap items-center justify-between gap-6 p-4 md:p-6">
+          <div className="flex min-w-0 items-center gap-4">
+            <span className="t-headline-md inline-flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-pa-kraft">
+              {profile?.avatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={profile.avatar} alt="" className="h-full w-full object-cover" />
+              ) : (
+                initials(name)
               )}
-            </h1>
-            <span className="flex flex-wrap items-center gap-x-1.5 text-sm text-nm-muted">
-              <Icon name="pin" size={16} />
-              {profile?.location || "Add your area"}
-              {joinedText && <span>· On Near Me since {joinedText}</span>}
             </span>
-            {profile?.bio && <p className="max-w-prose text-[15px]">{profile.bio}</p>}
-            <div className="mt-2 flex gap-7">
-              <div className="flex flex-col">
-                <span className="text-lg font-bold md:text-[22px]">{listings.length}</span>
-                <span className="text-[13px] text-nm-muted">Listings</span>
-              </div>
-              <div className="flex flex-col">
-                <span className="text-lg font-bold md:text-[22px]">{favorites.ids.length}</span>
-                <span className="text-[13px] text-nm-muted">Saved</span>
-              </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <h1 className="t-headline-md flex items-center gap-2">
+                {loading ? <span className="inline-block h-7 w-40 animate-pulse rounded bg-pa-high" /> : name}
+                {profile?.verified && <Icon name="checkCircle" size={20} className="text-pa-tertiary" />}
+              </h1>
+              <p className="t-body-sm text-pa-variant">
+                {profile?.location || "Add your area"}
+                {joinedText ? ` · On Near Me since ${joinedText}` : ""}
+              </p>
             </div>
           </div>
-          <button type="button" className="nm-btn nm-btn--line self-stretch md:self-auto" onClick={openEdit}>
-            Edit profile
-          </button>
+
+          <div className="flex flex-wrap items-center gap-6 md:gap-8">
+            <Stat value={String(listings.length)} label="Listings" />
+            <Stat value={String(favorites.ids.length)} label="Saved" />
+            <Stat value={rating ? rating.avg.toFixed(1) : "–"} label={rating ? `Rating (${rating.count})` : "Rating"} />
+            <button type="button" onClick={openEdit} className="nm-btn nm-btn--soft min-h-10 px-4 py-2">
+              Edit profile
+            </button>
+          </div>
         </div>
 
         {/* Tabs */}
-        <div className="nm-tabs mb-6 mt-5 md:mb-8 md:mt-7" role="tablist" aria-label="Profile">
-          {(
-            [
-              ["listings", `My listings (${listings.length})`],
-              ["saved", `Saved (${favorites.ids.length})`],
-              ["settings", "Settings"],
-            ] as [Tab, string][]
-          ).map(([t, label]) => (
-            <button key={t} type="button" role="tab" aria-selected={tab === t} className="nm-tab" onClick={() => selectTab(t)}>
-              {label}
-            </button>
-          ))}
+        <div className="nm-tabs" role="tablist" aria-label="Your listings">
+          <button type="button" role="tab" aria-selected={tab === "listings"} className="nm-tab" onClick={() => selectTab("listings")}>
+            My listings ({listings.length})
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "saved"} className="nm-tab" onClick={() => selectTab("saved")}>
+            Saved
+          </button>
         </div>
 
-        {tab === "listings" &&
-          (loading ? (
-            <div className="nm-grid">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <ProductCardSkeleton key={i} />
-              ))}
-            </div>
-          ) : (
-            grid(
-              listings,
-              true,
-              "You haven’t listed anything yet",
-              "Clear out the things you don’t use. Buyers nearby see new listings first.",
-              <button type="button" className="nm-btn nm-btn--dark" onClick={() => router.push("/sell")}>
-                <Icon name="plus" size={18} strokeWidth={2.6} /> Sell an item
-              </button>
-            )
-          ))}
-
-        {tab === "saved" &&
-          (savedLoading ? (
-            <div className="nm-grid">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <ProductCardSkeleton key={i} />
-              ))}
-            </div>
-          ) : (
-            grid(
-              saved,
-              false,
-              "Nothing saved yet",
-              "Tap the heart on any card to keep it here for later.",
-              <button type="button" className="nm-btn nm-btn--dark" onClick={() => router.push("/")}>
-                Browse listings
-              </button>
-            )
-          ))}
-
-        {tab === "settings" && (
-          <div className="flex max-w-[560px] flex-col gap-8">
-            <section className="flex flex-col gap-3">
-              <h2 className="text-lg font-bold">Account</h2>
-              <p className="text-nm-muted">Signed in as {user?.email}</p>
-            </section>
-            <section className="flex flex-col gap-3">
-              <h2 className="text-lg font-bold">Change password</h2>
-              <label className="nm-field">
-                New password
-                <input className="nm-input" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
-              </label>
-              {passwordMsg && (
-                <p className="text-sm font-semibold" role="status">
-                  {passwordMsg}
-                </p>
-              )}
-              <button type="button" className="nm-btn nm-btn--dark self-start" disabled={passwordLoading || !newPassword} onClick={changePassword}>
-                {passwordLoading ? "Changing…" : "Change password"}
-              </button>
-            </section>
-            <section className="flex flex-col gap-3">
-              <h2 className="text-lg font-bold">Sign out</h2>
-              <button type="button" className="nm-btn nm-btn--line self-start" onClick={signOut}>
-                <Icon name="logout" size={20} /> Sign out
-              </button>
-            </section>
+        {loading || (tab === "saved" && savedLoading) ? (
+          <div className="nm-grid">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <ProductCardSkeleton key={i} />
+            ))}
+          </div>
+        ) : items.length === 0 ? (
+          <div className="nm-panel nm-panel--low flex flex-col items-center gap-4 p-8 text-center">
+            <h2 className="t-headline-md">{tab === "saved" ? "Nothing saved yet" : "You haven’t listed anything yet"}</h2>
+            <p className="t-body-md max-w-md text-pa-variant">
+              {tab === "saved" ? "Tap the heart on any listing to keep it here." : "Clear out what you don’t use. Neighbours see new listings first."}
+            </p>
+            <button type="button" className="nm-btn nm-btn--dark" onClick={() => router.push(tab === "saved" ? "/" : "/sell")}>
+              {tab === "saved" ? "Browse listings" : "Sell an item"}
+            </button>
+          </div>
+        ) : (
+          <div className="nm-grid">
+            {items.map((p) => (
+              <ProductCard
+                key={p.id}
+                product={p}
+                variant="compact"
+                onProductClick={() => setQuickId(p.id)}
+                onFavoriteClick={() => favorites.toggle(p.id)}
+                onMessageClick={() => setQuickId(p.id)}
+                onDeleteClick={() => deleteListing(p.id)}
+                onUserClick={() => router.push(`/user/${p.userId}`)}
+                isOwner={p.userId === user?.uid}
+                isLoggedIn
+                userProfile={null}
+              />
+            ))}
           </div>
         )}
-      </div>
+
+        <button type="button" onClick={logOut} className="t-label-lg inline-flex min-h-10 items-center gap-2 self-start text-pa-primary md:hidden">
+          <Icon name="logout" size={18} /> Log out
+        </button>
+      </section>
+
+      <ItemQuickView
+        product={quickProduct}
+        onClose={() => setQuickId(null)}
+        onMessage={(p) => {
+          const qp = new URLSearchParams({ recipientId: p.userId, recipientName: p.sellerProfile?.displayName || p.seller || "Seller", productId: p.id, productTitle: p.title })
+          router.push(`/messages?${qp.toString()}`)
+        }}
+        isSaved={quickProduct ? favorites.isFavorite(quickProduct.id) : false}
+        onToggleSave={(p) => {
+          const on = favorites.toggle(p.id)
+          toast(on ? "Saved to your list" : "Removed from saved")
+        }}
+        isOwner={!!quickProduct && quickProduct.userId === user?.uid}
+        onEdit={(p) => router.push(`/products/${p.id}/edit`)}
+      />
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto rounded-3xl">
           <DialogHeader>
-            <DialogTitle className="nm-title nm-title--sm text-left">Edit profile</DialogTitle>
+            <DialogTitle className="t-headline-md text-left">Edit profile</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-4 py-2">
             <label className="nm-field">
@@ -342,18 +299,47 @@ function ProfileContent() {
               <textarea className="nm-input" maxLength={300} value={edit.bio} onChange={(e) => setEdit({ ...edit, bio: e.target.value })} />
             </label>
             {editError && <p className="nm-error">{editError}</p>}
+
+            <div className="flex flex-col gap-2 border-t border-pa-line/50 pt-4">
+              <label className="nm-field">
+                New password
+                <input className="nm-input" type="password" autoComplete="new-password" placeholder="At least 8 characters" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+              </label>
+              {passwordMsg && (
+                <p className="t-body-sm" role="status">
+                  {passwordMsg}
+                </p>
+              )}
+              <button type="button" className="nm-btn nm-btn--line self-start" disabled={passwordLoading || !newPassword} onClick={changePassword}>
+                {passwordLoading ? "Changing…" : "Change password"}
+              </button>
+            </div>
           </div>
-          <DialogFooter className="gap-2">
-            <button type="button" className="nm-btn nm-btn--line" onClick={() => setEditOpen(false)}>
-              Cancel
+          <DialogFooter className="flex-row flex-wrap justify-between gap-2 sm:justify-between">
+            <button type="button" onClick={logOut} className="t-label-lg inline-flex min-h-10 items-center gap-2 text-pa-primary">
+              <Icon name="logout" size={18} /> Log out
             </button>
-            <button type="button" className="nm-btn nm-btn--dark" disabled={saving} onClick={saveProfile}>
-              {saving ? "Saving…" : "Save profile"}
-            </button>
+            <div className="flex gap-2">
+              <button type="button" className="nm-btn nm-btn--line" onClick={() => setEditOpen(false)}>
+                Cancel
+              </button>
+              <button type="button" className="nm-btn nm-btn--dark" disabled={saving} onClick={saveProfile}>
+                {saving ? "Saving…" : "Save profile"}
+              </button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </AppShell>
+  )
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="flex flex-col items-center">
+      <span className="t-headline-md tabular-nums">{value}</span>
+      <span className="t-body-sm text-pa-variant">{label}</span>
+    </div>
   )
 }
 

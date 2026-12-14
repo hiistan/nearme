@@ -1,20 +1,14 @@
 import "./globals.css"
-import { Open_Sans } from "next/font/google"
+import { fontVariables, jakarta } from "@/lib/fonts"
 import type { Metadata, Viewport } from "next"
 import { ThemeProvider } from "@components/theme-provider"
 import { AuthGate } from "@/components/auth-gate"
-
-const openSans = Open_Sans({
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "600", "700"],
-  variable: "--font-open-sans",
-  display: "swap",
-})
+import { ToastProvider } from "@/components/toast"
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#161616",
+  themeColor: "#FDF9F3",
 }
 
 export const metadata: Metadata = {
@@ -32,12 +26,14 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={openSans.variable} suppressHydrationWarning>
-      <body className={openSans.className}>
+    <html lang="en" className={fontVariables} suppressHydrationWarning>
+      <body className={`${jakarta.className} bg-[#FDF9F3] text-[#1C1C18] antialiased`}>
         <ThemeProvider attribute="class" defaultTheme="light" forcedTheme="light" enableSystem={false}>
-          <AuthGate>
-            {children}
-          </AuthGate>
+          <ToastProvider>
+            <AuthGate>
+              {children}
+            </AuthGate>
+          </ToastProvider>
         </ThemeProvider>
       </body>
     </html>

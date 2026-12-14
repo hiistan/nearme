@@ -30,9 +30,9 @@ function MessagesContent() {
   return (
     <AppShell active="chats" hidePhoneTabs={threadFullScreen} phoneHeader={threadFullScreen ? <span /> : undefined}>
       {/* Fill the screen under the top bar so the chat scrolls inside itself */}
-      <div className={`flex ${threadFullScreen ? "h-[100dvh]" : "h-[calc(100dvh-58px-96px)]"} md:h-[calc(100vh-81px)]`}>
+      <div className={`mx-auto flex w-full max-w-7xl ${threadFullScreen ? "h-[100dvh]" : "h-[calc(100dvh-110px-80px)]"} md:h-[calc(100vh-57px)] md:px-8 md:py-6`}>
         {loading || !user ? (
-          <div className="flex flex-1 items-center justify-center text-nm-muted">Loading chats…</div>
+          <div className="t-body-md flex flex-1 items-center justify-center text-pa-variant">Loading chats…</div>
         ) : (
           <ChatInterface
             currentUserId={user.uid}

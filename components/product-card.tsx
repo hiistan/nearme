@@ -1,9 +1,8 @@
 "use client"
 
 import React, { useEffect, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
 import { cardShortName, formatPrice } from "@/lib/constants"
-import { Icon, IonCart, IonHeart } from "@/components/nm-icons"
+import { Icon } from "@/components/nm-icons"
 
 interface UserProfile {
   displayName?: string
@@ -14,10 +13,10 @@ interface UserProfile {
 export interface ProductCardProduct {
   id: string
   title: string
-  /** Short name for the card's vertical tab (optional; falls back to the title) */
+  /** Short name shown over the photo on hover (optional; falls back to the title) */
   shortName?: string
   price: number
-  /** Price before the seller lowered it, shown in red above the price */
+  /** Price before the seller lowered it, shown struck through above the price */
   originalPrice?: number
   description: string
   category: string
@@ -30,7 +29,7 @@ export interface ProductCardProduct {
   sellerId?: string
   sellerName?: string
   sellerAvatar?: string
-  sellerProfile?: { displayName?: string; photoURL?: string }
+  sellerProfile?: { displayName?: string; photoURL?: string; avatar?: string; verified?: boolean }
   createdAt: { toDate?: () => Date; toMillis?: () => number } | Date | string | number
   views?: number
   condition?: string
@@ -51,23 +50,25 @@ interface ProductCardProps {
   currentUserId?: string
   isFavorited?: boolean
   showDeleteButton?: boolean
-  /** Edit handler for the owner's own listings (defaults to /products/:id/edit) */
   onEditClick?: () => void
-  /** Start in the open (tapped) state, used for previews */
-  defaultOpen?: boolean
-  /** Fixed background, e.g. for a single preview card outside the grid */
+  /** "feed": heart, prices, message. "compact": condition and price (profile grids). */
+  variant?: "feed" | "compact"
+  /** Fixed background tint (otherwise the grid position picks one) */
   background?: string
+  /** Kept for older callers; the card has no open state any more */
+  defaultOpen?: boolean
 }
 
 export function getProductImages(product: Pick<ProductCardProduct, "images" | "image" | "photos">): string[] {
   const images: string[] = []
   product.images?.forEach((u) => u && !images.includes(u) && images.push(u))
-  if (product.image && !images.includes(product.image)) images.push(product.image)
+  if (product.image && !images.includes(product.image) && !product.image.includes("placeholder")) images.push(product.image)
   product.photos?.forEach((p) => p?.url && !images.includes(p.url) && images.push(p.url))
   return images
 }
 
-const isTouch = () => typeof window !== "undefined" && window.matchMedia?.("(hover: none)").matches
+/** Card tints, in the order the design cycles them */
+export const CARD_TINTS = ["#F7F3ED", "#F7EFE3", "#F1EDE7"]
 
 export function ProductCard({
   product,
@@ -79,104 +80,109 @@ export function ProductCard({
   isFavorited = false,
   showDeleteButton = false,
   onEditClick,
-  defaultOpen = false,
+  variant = "feed",
   background,
 }: ProductCardProps) {
-  const [open, setOpen] = useState(defaultOpen)
   const [imageError, setImageError] = useState(false)
-  const ref = useRef<HTMLElement>(null)
-  const router = useRouter()
+  const images = getProductImages(product)
+  const [slide, setSlide] = useState(0)
+  const slideTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const image = images[slide] ?? images[0]
 
-  // Close an open card when the user taps somewhere else
-  useEffect(() => {
-    if (!open || defaultOpen) return
-    const close = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener("pointerdown", close)
-    return () => document.removeEventListener("pointerdown", close)
-  }, [open, defaultOpen])
-
-  const image = getProductImages(product)[0]
+  // Hovering a card with 2+ photos steps through them every 2 seconds
+  const startSlides = () => {
+    if (images.length < 2 || slideTimer.current) return
+    slideTimer.current = setInterval(() => setSlide((i) => (i + 1) % images.length), 2000)
+  }
+  const stopSlides = () => {
+    if (slideTimer.current) clearInterval(slideTimer.current)
+    slideTimer.current = null
+    setSlide(0)
+  }
+  useEffect(() => () => {
+    if (slideTimer.current) clearInterval(slideTimer.current)
+  }, [])
   const tab = cardShortName(product.title, product.shortName)
   const showBefore = typeof product.originalPrice === "number" && product.originalPrice > product.price
   const ownerMode = isOwner || showDeleteButton
 
-  const handleCardClick = () => {
-    // Touch screens have no hover: the first tap opens the card, the second opens the listing
-    if (isTouch() && !open) {
-      setOpen(true)
-      return
-    }
-    onProductClick()
-  }
-
   const stop = (fn?: () => void) => (e: React.MouseEvent) => {
     e.stopPropagation()
-    e.preventDefault()
     fn?.()
   }
 
   return (
     <article
-      ref={ref}
-      className={`nm-card${open ? " is-open" : ""}`}
+      className="nm-card group flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-pa-line/40 transition-colors duration-150 hover:border-pa-primary/50"
       style={background ? { backgroundColor: background } : undefined}
-      onClick={handleCardClick}
+      onClick={onProductClick}
+      onMouseEnter={startSlides}
+      onMouseLeave={stopSlides}
     >
-      <div className="nm-card__img">
-        {image && !imageError ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={image} alt="" loading="lazy" onError={() => setImageError(true)} />
-        ) : (
-          <div className="flex aspect-square w-full items-center justify-center rounded-lg bg-white/60 text-nm-muted">
-            <Icon name="image" size={36} strokeWidth={1.5} />
-          </div>
-        )}
-      </div>
-
-      <div className="nm-card__name" aria-hidden="true">
-        {tab}
-      </div>
-
-      <div className="nm-card__precis">
-        {ownerMode ? (
-          <button type="button" className="nm-card__icon" aria-label={`Edit ${product.title}`} onClick={stop(onEditClick ?? (() => router.push(`/products/${product.id}/edit`)))}>
-            <Icon name="edit" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="nm-card__icon"
-            aria-label={isFavorited ? `Remove ${product.title} from saved` : `Save ${product.title}`}
-            aria-pressed={isFavorited}
-            onClick={stop(onFavoriteClick)}
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 p-2">
+        <div className="relative aspect-[16/10] overflow-hidden rounded-xl bg-white">
+          {image && !imageError ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={image}
+              alt={product.title}
+              loading="lazy"
+              onError={() => setImageError(true)}
+              className="h-full w-full object-cover transition-transform duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)] group-hover:scale-[1.03]"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-pa-variant/60">
+              <Icon name="image" size={32} strokeWidth={1.5} />
+              <span className="sr-only">{product.title}</span>
+            </div>
+          )}
+          {/* Short name slides up over the photo on hover */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 translate-y-full bg-pa-inverse/95 px-2 py-1.5 text-center opacity-0 transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)] group-hover:translate-y-0 group-hover:opacity-100"
           >
-            <IonHeart filled={isFavorited} />
-          </button>
-        )}
+            <span className="t-label-sm block truncate tracking-wider text-pa-inverse-on">{tab}</span>
+          </div>
+        </div>
 
-        <a
-          href={`/products/${product.id}`}
-          onClick={stop(onProductClick)}
-          className="block min-w-0"
-          aria-label={`${product.title}, ${formatPrice(product.price)}`}
-        >
-          {/* the old-price line is always reserved so every card in a row lines up */}
-          <span className="nm-card__preci nm-card__preci--before" style={showBefore ? undefined : { visibility: "hidden" }} aria-hidden={!showBefore}>
-            {showBefore ? formatPrice(product.originalPrice) : "–"}
-          </span>
-          <span className="nm-card__preci nm-card__preci--now">{formatPrice(product.price)}</span>
-        </a>
-
-        {ownerMode ? (
-          <button type="button" className="nm-card__icon" aria-label={`Delete ${product.title}`} onClick={stop(onDeleteClick as () => void)}>
-            <Icon name="trash" />
-          </button>
+        {variant === "compact" ? (
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="t-body-sm truncate text-pa-variant">{product.condition || product.category}</span>
+            <span className="t-title-md tabular-nums">{formatPrice(product.price)}</span>
+          </div>
         ) : (
-          <button type="button" className="nm-card__icon" aria-label={`Message the seller about ${product.title}`} onClick={stop(onMessageClick)}>
-            <IonCart />
-          </button>
+          <div className="flex items-center justify-between gap-1 px-1">
+            {ownerMode ? (
+              <button type="button" aria-label={`Edit ${product.title}`} onClick={stop(onEditClick)} className="inline-flex h-10 w-10 items-center justify-center rounded-full text-pa-variant transition-colors hover:text-pa-primary">
+                <Icon name="edit" size={20} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label={isFavorited ? `Remove ${product.title} from saved` : `Save ${product.title}`}
+                aria-pressed={isFavorited}
+                onClick={stop(onFavoriteClick)}
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:text-pa-primary ${isFavorited ? "text-pa-primary" : "text-pa-variant"}`}
+              >
+                <Icon name="heart" size={20} filled={isFavorited} />
+              </button>
+            )}
+
+            <div className="flex min-w-0 flex-col items-center">
+              {showBefore && <span className="t-body-sm tabular-nums text-pa-primary line-through">{formatPrice(product.originalPrice)}</span>}
+              <span className="t-title-md tabular-nums">{formatPrice(product.price)}</span>
+            </div>
+
+            {ownerMode ? (
+              <button type="button" aria-label={`Delete ${product.title}`} onClick={stop(onDeleteClick as () => void)} className="inline-flex h-10 w-10 items-center justify-center rounded-full text-pa-variant transition-colors hover:text-pa-primary">
+                <Icon name="trash" size={20} />
+              </button>
+            ) : (
+              <button type="button" aria-label={`Message the seller about ${product.title}`} onClick={stop(onMessageClick)} className="inline-flex h-10 w-10 items-center justify-center rounded-full text-pa-variant transition-colors hover:text-pa-ink">
+                <Icon name="cart" size={20} />
+              </button>
+            )}
+          </div>
         )}
       </div>
     </article>
@@ -185,12 +191,10 @@ export function ProductCard({
 
 export function ProductCardSkeleton() {
   return (
-    <div className="nm-card animate-pulse" aria-hidden="true">
-      <div className="nm-card__img">
-        <div className="aspect-square w-full rounded-lg bg-white/60" />
-      </div>
-      <div className="flex w-full justify-center">
-        <div className="h-4 w-16 rounded bg-white/70" />
+    <div className="nm-card flex h-full overflow-hidden rounded-2xl border border-pa-line/40" aria-hidden="true">
+      <div className="flex flex-1 flex-col gap-2 p-2">
+        <div className="aspect-[16/10] animate-pulse rounded-xl bg-white" />
+        <div className="mx-auto h-5 w-16 animate-pulse rounded bg-pa-high" />
       </div>
     </div>
   )

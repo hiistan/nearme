@@ -1,0 +1,202 @@
+/* Near Me sign in / sign up: pickup intro + tilting 3D package.
+   Ported from the supplied design ("Near Me — Pickup Intro & 3D Package"). Scoped under .pa-root. */
+    /* Phase Transitions */
+    .pa-root .intro-scene {
+      transition: opacity 460ms cubic-bezier(0.22, 1, 0.36, 1), transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .pa-root .intro-scene.is-hidden {
+      opacity: 0;
+      transform: scale(1.03);
+      pointer-events: none;
+    }
+
+    .pa-root .package-experience {
+      transition: opacity 500ms cubic-bezier(0.22, 1, 0.36, 1), transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .pa-root .package-experience.is-waiting {
+      opacity: 0;
+      transform: translateY(24px) scale(0.94);
+      pointer-events: none;
+    }
+
+    .pa-root .package-experience.is-ready {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    /* Synchronized Walking-to-Pickup Keyframes (Legs stop cleanly before pickup) */
+    .pa-root .walker-group {
+      transform-box: fill-box;
+      transform-origin: bottom center;
+    }
+
+    .pa-root .is-playing .walker-group {
+      animation: walkToPackage 2.15s cubic-bezier(0.35, 0, 0.25, 1) forwards;
+    }
+
+    .pa-root .is-playing .origin-door {
+      transform-box: fill-box;
+      transform-origin: left center;
+      animation: doorOpen 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .pa-root .is-playing .walker-body {
+      transform-box: fill-box;
+      transform-origin: bottom center;
+      animation: bodyBob 0.42s ease-in-out 5, pickupLean 0.65s ease-in-out 2.18s forwards;
+    }
+
+    .pa-root .is-playing .leg-front {
+      transform-box: fill-box;
+      transform-origin: top center;
+      animation: strideFront 0.42s ease-in-out 5;
+    }
+
+    .pa-root .is-playing .leg-back {
+      transform-box: fill-box;
+      transform-origin: top center;
+      animation: strideBack 0.42s ease-in-out 5;
+    }
+
+    .pa-root .is-playing .arm-front {
+      transform-box: fill-box;
+      transform-origin: top center;
+      animation: armSwingFront 0.42s ease-in-out 5, armReach 0.65s ease-in-out 2.18s forwards;
+    }
+
+    .pa-root .is-playing .arm-back {
+      transform-box: fill-box;
+      transform-origin: top center;
+      animation: armSwingBack 0.42s ease-in-out 5;
+    }
+
+    .pa-root .is-playing .ground-parcel {
+      transform-box: fill-box;
+      transform-origin: center center;
+      animation: parcelLift 0.6s cubic-bezier(0.22, 1, 0.36, 1) 2.35s forwards;
+    }
+
+    .pa-root .is-playing .pickup-halo {
+      transform-box: fill-box;
+      transform-origin: center center;
+      animation: haloPulse 1.4s ease-out infinite;
+    }
+
+    @keyframes walkToPackage {
+      0%   { transform: translateX(-420px); opacity: 0; }
+      12%  { transform: translateX(-405px); opacity: 1; }
+      100% { transform: translateX(0px); opacity: 1; }
+    }
+
+    @keyframes doorOpen {
+      0%   { transform: scaleX(1); }
+      100% { transform: scaleX(0.25); }
+    }
+
+    @keyframes bodyBob {
+      0%, 100% { transform: translateY(0px); }
+      50%      { transform: translateY(-4px); }
+    }
+
+    @keyframes pickupLean {
+      0%   { transform: rotate(0deg) translateY(0px); }
+      55%  { transform: rotate(14deg) translateY(7px); }
+      100% { transform: rotate(0deg) translateY(0px); }
+    }
+
+    @keyframes strideFront {
+      0%, 100% { transform: rotate(0deg); }
+      25%      { transform: rotate(22deg); }
+      75%      { transform: rotate(-20deg); }
+    }
+
+    @keyframes strideBack {
+      0%, 100% { transform: rotate(0deg); }
+      25%      { transform: rotate(-20deg); }
+      75%      { transform: rotate(22deg); }
+    }
+
+    @keyframes armSwingFront {
+      0%, 100% { transform: rotate(0deg); }
+      25%      { transform: rotate(-16deg); }
+      75%      { transform: rotate(18deg); }
+    }
+
+    @keyframes armSwingBack {
+      0%, 100% { transform: rotate(0deg); }
+      25%      { transform: rotate(18deg); }
+      75%      { transform: rotate(-16deg); }
+    }
+
+    @keyframes armReach {
+      0%   { transform: rotate(0deg); }
+      55%  { transform: rotate(-40deg); }
+      100% { transform: rotate(-16deg); }
+    }
+
+    @keyframes parcelLift {
+      0%   { transform: translateY(0px) scale(1); opacity: 1; }
+      65%  { transform: translateY(-32px) scale(1.12); opacity: 1; }
+      100% { transform: translateY(-52px) scale(1.25); opacity: 0; }
+    }
+
+    @keyframes haloPulse {
+      0%   { transform: scale(0.92); opacity: 0.55; }
+      70%  { transform: scale(1.18); opacity: 0.15; }
+      100% { transform: scale(0.92); opacity: 0.55; }
+    }
+
+    /* Mouse-follow 3D Tilt Package Stage */
+    .pa-root .package-stage {
+      perspective: 1200px;
+    }
+
+    .pa-root .package-rotor {
+      position: relative;
+      transform-style: preserve-3d;
+      will-change: transform;
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .pa-root .package-photo {
+      user-select: none;
+      -webkit-user-drag: none;
+      transition: opacity 220ms ease-out;
+    }
+
+    .pa-root .label-open-sheet {
+      transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out;
+    }
+
+    .pa-root .package-stage[data-form-open="true"] .label-open-sheet {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+
+    .pa-root .package-stage[data-form-open="false"] .label-open-sheet {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px) scale(0.96);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pa-root .intro-scene,
+      .pa-root .package-experience,
+      .pa-root .walker-group,
+      .pa-root .walker-body,
+      .pa-root .leg-front,
+      .pa-root .leg-back,
+      .pa-root .arm-front,
+      .pa-root .arm-back,
+      .pa-root .ground-parcel,
+      .pa-root .pickup-halo,
+      .pa-root .package-3d,
+      .pa-root .label-open-sheet {
+        animation: none !important;
+        transition: none !important;
+      }
+    }

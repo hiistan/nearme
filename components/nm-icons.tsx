@@ -54,6 +54,46 @@ const PATHS = {
   logout: <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11" />,
   check: <path d="M5 12l5 5 9-10" />,
   flag: <path d="M5 21V4h11l-2 4 2 4H5" />,
+  cart: (
+    <>
+      <circle cx="9" cy="20" r="1.4" />
+      <circle cx="18" cy="20" r="1.4" />
+      <path d="M2.5 3.5h3l2.6 12h11l2-8.5H6.4" />
+    </>
+  ),
+  gps: (
+    <>
+      <circle cx="12" cy="12" r="7" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V5a1 1 0 0 1 1-1h10" />
+    </>
+  ),
+  export: <path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7" />,
+  compassOff: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M15.5 8.5l-2 5-5 2 2-5zM4 4l16 16" />
+    </>
+  ),
+  checkCircle: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12l3 3 5-6" />
+    </>
+  ),
+  addPhoto: (
+    <>
+      <path d="M4 8h3l2-3h5M20 11v8H4V8" />
+      <circle cx="12" cy="13.5" r="3" />
+      <path d="M19 2v6M16 5h6" />
+    </>
+  ),
   image: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="2" />
@@ -70,18 +110,20 @@ export function Icon({
   size = 22,
   strokeWidth = 2,
   className,
+  filled = false,
 }: {
   name: IconName
   size?: number
   strokeWidth?: number
   className?: string
+  filled?: boolean
 }) {
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
       strokeWidth={strokeWidth}
       strokeLinecap="round"

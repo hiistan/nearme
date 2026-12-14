@@ -1,28 +1,16 @@
-// Cloudinary Configuration
-// Replace these values with your actual Cloudinary credentials
+// Cloudinary configuration for browser uploads.
+// Only the cloud name and the UNSIGNED upload preset belong here: this file ships to every visitor.
+// Never put the API key or API secret in client code. If they were ever committed, rotate them in
+// the Cloudinary dashboard (Settings > API Keys).
 
 export const cloudinaryConfig = {
-  cloudName: 'dhcdhsgax', // Your Cloudinary cloud name
-  uploadPreset: 'unsigned_preset', // Default unsigned upload preset
-  apiKey: '272862423432328', // Your API key
-  apiSecret: 'MicYZxYzSLh_3bWc7IXx4YOBzQ0', // Optional: Only needed for server-side uploads
+  cloudName: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "dhcdhsgax",
+  uploadPreset: process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "unsigned_preset",
 }
 
-// Example configuration (replace with your actual values):
-// export const cloudinaryConfig = {
-//   cloudName: 'my-marketplace',
-//   uploadPreset: 'marketplace_uploads',
-//   apiKey: '123456789012345',
-//   apiSecret: 'abcdefghijklmnopqrstuvwxyz123456',
-// }
+export const getCloudinaryUploadUrl = () => `https://api.cloudinary.com/v1_1/${cloudinaryConfig.cloudName}/image/upload`
 
-export const getCloudinaryUploadUrl = () => {
-  return `https://api.cloudinary.com/v1_1/${cloudinaryConfig.cloudName}/image/upload`
-}
-
-export const getCloudinaryConfig = () => {
-  return {
-    cloudName: cloudinaryConfig.cloudName,
-    uploadPreset: cloudinaryConfig.uploadPreset,
-  }
-}
+export const getCloudinaryConfig = () => ({
+  cloudName: cloudinaryConfig.cloudName,
+  uploadPreset: cloudinaryConfig.uploadPreset,
+})

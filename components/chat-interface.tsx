@@ -26,7 +26,8 @@ import {
   MessageCircle,
   Download,
   FileText,
-  Home
+  Home,
+  Copy,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { formatTimestamp } from '@/lib/timestamp-utils';
@@ -208,8 +209,8 @@ export function ChatInterface({
     }
   }, [messages.length]);
 
-  const handleSendMessage = async () => {
-    if (!newMessage.trim() || !selectedConversation) return;
+  const sendText = async (text: string) => {
+    if (!text.trim() || !selectedConversation) return;
 
     setLoading(true);
     try {
@@ -217,7 +218,7 @@ export function ChatInterface({
         selectedConversation,
         currentUserId,
         currentUserName,
-        newMessage.trim()
+        text.trim()
       );
       setNewMessage('');
       // Scroll after sending message
@@ -259,6 +260,8 @@ export function ChatInterface({
       setLoading(false);
     }
   };
+
+  const handleSendMessage = () => sendText(newMessage);
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -353,7 +356,7 @@ export function ChatInterface({
   const otherParticipant = selectedConv ? 
     Object.entries(selectedConv.participantNames).find(([id]) => id !== currentUserId) : null;
 
-  // Listing the conversation is about (shown as a strip above the messages)
+  // Listing the conversation is about (shown in the thread header)
   const [threadProduct, setThreadProduct] = useState<{ id: string; title: string; price?: number; originalPrice?: number; image?: string } | null>(null);
   useEffect(() => {
     const pid = selectedConv?.productId;
@@ -371,7 +374,7 @@ export function ChatInterface({
           title: d.title,
           price: d.price,
           originalPrice: d.originalPrice,
-          image: d.images?.[0] || d.image || d.photos?.[0]?.url,
+          image: d.images?.[0] || d.photos?.[0]?.url || (d.image && !String(d.image).includes('placeholder') ? d.image : undefined),
         });
       })
       .catch(() => {});
@@ -385,31 +388,60 @@ export function ChatInterface({
     onThreadOpenChange?.(isMobile && threadOpen);
   }, [isMobile, threadOpen, onThreadOpenChange]);
 
+  // Export transcript dialog
+  const [exportOpen, setExportOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
   if (!isOpen) return null;
 
   const otherName = (conv: Conversation) =>
     Object.entries(conv.participantNames).find(([id]) => id !== currentUserId)?.[1] || 'Unknown';
 
-  const AVATAR_BG = ['var(--nm-peach)', 'var(--nm-sky)', 'var(--nm-mint)'];
+  const transcript = (() => {
+    if (!selectedConv) return '';
+    const name = otherName(selectedConv);
+    const lines = [
+      'Near Me chat transcript',
+      `Exported ${new Date().toLocaleString()}`,
+      ...(threadProduct || selectedConv.productTitle
+        ? [`Item: ${threadProduct?.title || selectedConv.productTitle}${typeof threadProduct?.price === 'number' ? ` (${formatPrice(threadProduct.price)})` : ''}`]
+        : []),
+      `With: ${name}`,
+      '---',
+      ...messages.map((m) => {
+        let t = '';
+        try {
+          t = m.timestamp ? formatTimestamp(m.timestamp, 'MMM d, h:mm a') : '';
+        } catch {}
+        const who = m.senderId === currentUserId ? 'You' : name;
+        const body = m.type === 'image' ? `[photo] ${m.photoUrl || ''}` : m.content;
+        return `[${t}] ${who}: ${body}`;
+      }),
+    ];
+    return lines.join('\n');
+  })();
+
+  const QUICK_REPLIES = ['Is this still available?', 'Can I pick up today?', 'Where should we meet?'];
 
   const list = (
-    <div className={`flex min-h-0 flex-col ${isMobile ? 'w-full' : 'w-[280px] shrink-0 border-r border-nm-line xl:w-[340px]'}`}>
-      <div className="flex flex-col gap-3 px-4 pb-3 pt-5">
+    <div className={`nm-panel nm-panel--low flex min-h-0 flex-col gap-4 p-4 ${isMobile ? 'flex-1 rounded-none border-0 bg-pa-surface' : 'md:col-span-5 lg:col-span-4'}`}>
+      <div className="flex items-center justify-between border-b border-pa-line/50 pb-2">
         <h1 className="nm-title nm-title--sm">Chats</h1>
-        <label className="nm-search h-11">
-          <Search className="h-[18px] w-[18px] text-nm-muted" aria-hidden="true" />
-          <span className="sr-only">Search chats</span>
-          <input type="search" placeholder="Search chats" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
-        </label>
+        <span className="t-label-sm text-pa-variant">{conversations.length} active</span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <label className="nm-search">
+        <Search className="h-[18px] w-[18px]" aria-hidden="true" />
+        <span className="sr-only">Search chats</span>
+        <input type="search" placeholder="Search chats" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+      </label>
+      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {filteredConversations.length === 0 ? (
-          <div className="px-4 py-10 text-nm-muted">
-            <p className="font-bold text-nm-ink">{searchTerm ? 'No chats match your search' : 'No chats yet'}</p>
-            <p className="mt-1 text-sm">{searchTerm ? 'Try a name or an item.' : 'Message a seller from any listing and the chat will appear here.'}</p>
+          <div className="px-2 py-8 text-pa-variant">
+            <p className="t-label-lg text-pa-ink">{searchTerm ? 'No chats match your search' : 'No chats yet'}</p>
+            <p className="t-body-sm mt-1">{searchTerm ? 'Try a name or an item.' : 'Message a seller from any listing and the chat appears here.'}</p>
           </div>
         ) : (
-          filteredConversations.map((conversation, i) => {
+          filteredConversations.map((conversation) => {
             const name = otherName(conversation);
             const unreadCount = conversation.unreadCount?.[currentUserId] || 0;
             const active = selectedConversation === conversation.id;
@@ -419,26 +451,21 @@ export function ChatInterface({
                 type="button"
                 onClick={() => handleSelectConversation(conversation.id)}
                 aria-current={active ? 'true' : undefined}
-                className={`flex w-full items-center gap-3 border-b border-nm-line px-4 py-3.5 text-left ${active ? 'bg-nm-field' : 'hover:bg-[#F8F9FB]'}`}
+                className={`flex w-full items-center gap-2 rounded-xl border p-2 text-left transition-colors ${
+                  active ? 'border-pa-primary/40 bg-white shadow-sm' : 'border-transparent hover:bg-pa-container'
+                }`}
               >
-                <span
-                  className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full text-sm font-bold"
-                  style={{ backgroundColor: AVATAR_BG[i % 3] }}
-                >
-                  {initials(name)}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex justify-between gap-2">
-                    <span className="truncate font-bold">{name}</span>
-                    {conversation.lastMessageTime && (
-                      <span className="shrink-0 text-xs text-nm-muted">{formatTimestamp(conversation.lastMessageTime, 'MMM d')}</span>
-                    )}
+                <span className="t-label-lg inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-pa-kraft">{initials(name)}</span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex items-center justify-between gap-1">
+                    <span className={`t-label-lg truncate ${unreadCount ? '' : 'font-semibold'}`}>{name}</span>
+                    {conversation.lastMessageTime && <span className="t-label-sm shrink-0 text-pa-variant">{formatTimestamp(conversation.lastMessageTime, 'MMM d')}</span>}
                   </span>
-                  {conversation.productTitle && <span className="truncate text-[13px] text-nm-muted">{conversation.productTitle}</span>}
-                  <span className={`truncate text-sm ${unreadCount ? 'font-bold' : ''}`}>{conversation.lastMessage || 'No messages yet'}</span>
+                  {conversation.productTitle && <span className="t-body-sm truncate text-pa-tertiary">{conversation.productTitle}</span>}
+                  <span className={`t-body-sm line-clamp-1 ${unreadCount ? 'font-semibold text-pa-ink' : 'text-pa-variant'}`}>{conversation.lastMessage || 'No messages yet'}</span>
                 </span>
                 {unreadCount > 0 && (
-                  <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-nm-accent px-1.5 text-[11px] font-bold text-white">
+                  <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-pa-primary px-1.5 text-[11px] font-bold text-white">
                     <span className="sr-only">Unread: </span>
                     {unreadCount}
                   </span>
@@ -452,130 +479,162 @@ export function ChatInterface({
   );
 
   const thread = selectedConv ? (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 border-b border-nm-line px-4 py-3">
-        {isMobile && (
-          <button type="button" onClick={handleBackToConversations} aria-label="Back to chats" className="-ml-2 flex h-11 w-11 items-center justify-center">
-            <ArrowLeft className="h-[22px] w-[22px]" aria-hidden="true" />
-          </button>
-        )}
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-nm-peach text-sm font-bold">
-          {initials(otherParticipant?.[1])}
-        </span>
-        <span className="min-w-0 flex-1 truncate font-bold">{otherParticipant?.[1] || 'Unknown'}</span>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button type="button" aria-label="Chat options" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-nm-field">
-              <MoreVertical className="h-5 w-5" aria-hidden="true" />
+    <div className={`flex min-h-0 flex-col justify-between overflow-hidden bg-white ${isMobile ? 'flex-1' : 'nm-panel md:col-span-7 lg:col-span-8'}`}>
+      {/* Thread header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-pa-line/50 bg-pa-low/50 px-4 py-4 md:px-6">
+        <div className="flex min-w-0 items-center gap-4">
+          {isMobile && (
+            <button type="button" onClick={handleBackToConversations} aria-label="Back to chats" className="-ml-2 inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-pa-container">
+              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={exportChatAsText}>
-              <Download className="mr-2 h-4 w-4" /> Save chat as a text file
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          )}
+          <span className="t-label-lg inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-pa-kraft">{initials(otherParticipant?.[1])}</span>
+          <div className="flex min-w-0 flex-col">
+            <span className="t-title-md truncate">{otherParticipant?.[1] || 'Unknown'}</span>
+            <span className="t-label-sm text-pa-tertiary">{selectedConv.productTitle ? 'About a listing' : 'Direct message'}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {(threadProduct || selectedConv.productTitle) && (
+            <a
+              href={selectedConv.productId ? `/products/${selectedConv.productId}` : undefined}
+              className="inline-flex max-w-[260px] items-center gap-2 rounded-xl border border-pa-line/60 bg-white px-4 py-1.5 transition-colors hover:border-pa-primary/50"
+            >
+              {threadProduct?.image ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={threadProduct.image} alt="" className="h-8 w-8 shrink-0 rounded object-cover" />
+              ) : (
+                <MessageCircle className="h-5 w-5 shrink-0 text-pa-variant" aria-hidden="true" />
+              )}
+              <span className="flex min-w-0 flex-col text-left">
+                <span className="t-body-sm truncate">{threadProduct?.title || selectedConv.productTitle}</span>
+                {typeof threadProduct?.price === 'number' && <span className="t-label-sm normal-case tabular-nums text-pa-primary">{formatPrice(threadProduct.price)}</span>}
+              </span>
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            disabled={messages.length === 0}
+            className="inline-flex min-h-10 items-center gap-1 rounded-full bg-pa-container px-4 py-2 transition-colors hover:bg-pa-high disabled:opacity-50"
+          >
+            <Download className="h-[18px] w-[18px]" aria-hidden="true" />
+            <span className="t-label-lg">Export chat</span>
+          </button>
+        </div>
       </div>
 
-      {(threadProduct || selectedConv.productTitle) && (
-        <a
-          href={selectedConv.productId ? `/products/${selectedConv.productId}` : undefined}
-          className="mx-4 mt-3 flex items-center gap-3 rounded-[14px] bg-nm-mint p-2.5"
-        >
-          <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-white p-1">
-            {threadProduct?.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={threadProduct.image} alt="" className="h-full w-full object-contain mix-blend-multiply" />
-            ) : (
-              <MessageCircle className="h-5 w-5 text-nm-muted" aria-hidden="true" />
-            )}
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-sm font-bold">{threadProduct?.title || selectedConv.productTitle}</span>
-            {typeof threadProduct?.price === 'number' && (
-              <span className="text-sm">
-                {typeof threadProduct.originalPrice === 'number' && threadProduct.originalPrice > threadProduct.price && (
-                  <span className="mr-1.5 text-nm-accent">{formatPrice(threadProduct.originalPrice)}</span>
-                )}
-                <b>{formatPrice(threadProduct.price)}</b>
-              </span>
-            )}
-          </span>
-        </a>
-      )}
-
-      <div ref={messagesContainerRef} className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-5" aria-live="polite">
+      {/* Messages */}
+      <div ref={messagesContainerRef} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-4 md:p-6" aria-live="polite">
         {messages.length === 0 && (
-          <p className="m-auto max-w-xs text-center text-sm text-nm-muted">Say hello and ask anything about the item. Agree on a safe, public place to meet.</p>
+          <p className="t-body-md m-auto max-w-xs text-center text-pa-variant">Say hello and ask anything about the item. Agree to meet somewhere public.</p>
         )}
         {messages.map((message) => {
           const mine = message.senderId === currentUserId;
           return (
-            <div
-              key={message.id}
-              className={`max-w-[78%] px-3.5 py-2.5 leading-[1.45] ${
-                mine ? 'self-end rounded-[16px_16px_4px_16px] bg-nm-ink text-white' : 'self-start rounded-[16px_16px_16px_4px] bg-nm-sky text-nm-ink'
-              }`}
-            >
-              {message.type === 'image' && message.photoUrl ? (
-                <button type="button" onClick={() => window.open(message.photoUrl, '_blank')} className="block">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={message.photoUrl} alt="Photo sent in chat" className="max-h-64 rounded-xl object-cover" />
-                </button>
-              ) : (
-                <span className="whitespace-pre-wrap break-words">{message.content}</span>
-              )}
-              <span className="mt-1 block text-[11px] opacity-70">{message.timestamp ? formatTimestamp(message.timestamp, 'h:mm a') : 'Sending…'}</span>
+            <div key={message.id} className={`flex flex-col gap-1 ${mine ? 'items-end' : 'items-start'}`}>
+              <div className={`max-w-[min(28rem,85%)] rounded-2xl px-4 py-2 ${mine ? 'bg-pa-primary text-white' : 'bg-pa-container text-pa-ink'}`}>
+                {message.type === 'image' && message.photoUrl ? (
+                  <button type="button" onClick={() => window.open(message.photoUrl, '_blank')} className="block py-1">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={message.photoUrl} alt="Photo sent in chat" className="max-h-64 rounded-xl object-cover" />
+                  </button>
+                ) : (
+                  <p className="t-body-md whitespace-pre-wrap break-words">{message.content}</p>
+                )}
+              </div>
+              <span className="t-label-sm text-pa-variant">{message.timestamp ? formatTimestamp(message.timestamp, 'h:mm a') : 'Sending…'}</span>
             </div>
           );
         })}
         <div ref={messagesEndRef} />
       </div>
 
-      <div className="flex items-end gap-2.5 border-t border-nm-line px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
-        <button type="button" onClick={() => setShowPhotoUpload(true)} aria-label="Send a photo" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl hover:bg-nm-field">
-          <Camera className="h-[22px] w-[22px]" aria-hidden="true" />
-        </button>
-        <label className="flex min-h-12 flex-1 items-center rounded-xl bg-nm-field px-3.5">
-          <span className="sr-only">Write a message</span>
-          <textarea
-            rows={1}
-            value={newMessage}
-            onChange={(e) => setNewMessage(e.target.value)}
-            onKeyDown={handleKeyPress}
-            placeholder="Write a message"
-            className="max-h-32 w-full resize-none bg-transparent py-3 text-base outline-none"
-          />
-        </label>
-        <button
-          type="button"
-          onClick={handleSendMessage}
-          disabled={!newMessage.trim() || loading}
-          aria-label="Send"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-nm-ink text-white disabled:opacity-40"
+      {/* Quick replies and composer */}
+      <div className="flex flex-col gap-2 border-t border-pa-line/50 bg-pa-low/40 p-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+        <div className="flex flex-wrap items-center gap-1">
+          {QUICK_REPLIES.map((q) => (
+            <button key={q} type="button" disabled={loading} onClick={() => sendText(q)} className="t-body-sm min-h-8 rounded-full bg-pa-container px-2 py-1 text-pa-variant transition-colors hover:bg-pa-high hover:text-pa-ink disabled:opacity-50">
+              {q}
+            </button>
+          ))}
+        </div>
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSendMessage();
+          }}
         >
-          <Send className="h-5 w-5" aria-hidden="true" />
-        </button>
+          <button type="button" onClick={() => setShowPhotoUpload(true)} aria-label="Send a photo" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-pa-variant transition-colors hover:bg-pa-container hover:text-pa-ink">
+            <Camera className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <label className="flex-1">
+            <span className="sr-only">Write a message</span>
+            <input
+              type="text"
+              value={newMessage}
+              onChange={(e) => setNewMessage(e.target.value)}
+              onKeyDown={handleKeyPress}
+              placeholder={`Write a message to ${otherParticipant?.[1]?.split(' ')[0] || 'your neighbour'}…`}
+              className="t-body-md w-full rounded-full border border-pa-line bg-white px-4 py-2 text-pa-ink placeholder:text-pa-variant/60 focus:border-pa-primary focus:outline-none focus:ring-2 focus:ring-pa-primary/20"
+            />
+          </label>
+          <button type="submit" disabled={!newMessage.trim() || loading} className="nm-btn nm-btn--dark shrink-0 px-4 md:px-6">
+            <Send className="h-[18px] w-[18px]" aria-hidden="true" />
+            <span className="hidden sm:inline">Send</span>
+            <span className="sr-only sm:hidden">Send</span>
+          </button>
+        </form>
       </div>
     </div>
   ) : (
-    <div className="hidden flex-1 flex-col items-center justify-center gap-2 px-6 text-center md:flex">
-      <p className="text-lg font-bold">Pick a chat</p>
-      <p className="max-w-xs text-nm-muted">Choose a conversation on the left, or message a seller from any listing.</p>
+    <div className="nm-panel hidden flex-col items-center justify-center gap-2 px-6 text-center md:col-span-7 md:flex lg:col-span-8">
+      <p className="t-headline-md">Pick a chat</p>
+      <p className="t-body-md max-w-xs text-pa-variant">Choose a conversation, or message a seller from any listing.</p>
     </div>
   );
 
   return (
-    <div className="flex h-full min-h-0 w-full bg-white">
+    <div className={`h-full min-h-0 w-full ${isMobile ? 'flex flex-col' : 'grid grid-cols-1 items-stretch gap-6 md:grid-cols-12'}`}>
       {(!isMobile || showConversationsList || !selectedConversation) && list}
       {(!isMobile || (selectedConversation && !showConversationsList)) && thread}
 
       <Dialog open={showPhotoUpload} onOpenChange={setShowPhotoUpload}>
         <DialogContent className="w-[90vw] max-w-md">
           <DialogHeader>
-            <DialogTitle>Send photos</DialogTitle>
+            <DialogTitle className="t-headline-md">Send photos</DialogTitle>
           </DialogHeader>
           <PhotoUpload onPhotosUploaded={handleSendPhoto} userId={currentUserId} maxFiles={5} />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={exportOpen} onOpenChange={(o) => { setExportOpen(o); setCopied(false); }}>
+        <DialogContent className="w-[92vw] max-w-lg rounded-3xl">
+          <DialogHeader>
+            <DialogTitle className="t-headline-md text-left">Export chat transcript</DialogTitle>
+          </DialogHeader>
+          <pre className="t-label-sm max-h-64 overflow-y-auto whitespace-pre-wrap rounded-xl border border-pa-line/60 bg-pa-low p-4 normal-case tracking-normal text-pa-ink">{transcript}</pre>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" className="nm-btn nm-btn--line" onClick={exportChatAsText}>
+              <Download className="h-[18px] w-[18px]" aria-hidden="true" />
+              Download .txt
+            </button>
+            <button
+              type="button"
+              className="nm-btn nm-btn--dark"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(transcript);
+                  setCopied(true);
+                } catch {}
+              }}
+            >
+              <Copy className="h-[18px] w-[18px]" aria-hidden="true" />
+              {copied ? 'Copied' : 'Copy transcript'}
+            </button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

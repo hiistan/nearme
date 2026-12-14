@@ -1,8 +1,8 @@
 "use client"
 
-import React, { useState, useEffect, useRef } from "react"
+import React, { Suspense, useState, useEffect, useRef } from "react"
 import { onAuthStateChanged, type User } from "firebase/auth"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 
 import { auth } from "@/app/firebase"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -11,6 +11,8 @@ import { Label } from "@/components/ui/label"
 import { AppShell } from "@/components/app-shell"
 import { useFavorites } from "@/lib/favorites"
 import { Icon } from "@/components/nm-icons"
+import { ItemQuickView } from "@/components/item-quick-view"
+import { useToast } from "@/components/toast"
 
 // Import hooks and utilities
 import { useSocket } from "@/hooks/use-socket"
@@ -20,7 +22,9 @@ import { getUserProfile, updateUserProfile, getCurrentLocation, findClosestLocat
 
 
 // Import components
-import { ProductCard, ProductCardSkeleton, type ProductCardProduct } from "@/components/product-card"
+import { ProductCard, ProductCardSkeleton, getProductImages, type ProductCardProduct } from "@/components/product-card"
+import { CategoryCart } from "@/components/category-cart"
+import { CategoryBanner } from "@/components/category-banner"
 import { LocationPopup } from "@/components/location-popup"
 
 // Location data with coordinates (lat, lng)
@@ -39,12 +43,24 @@ const locationData = [
 	{ name: "Yeni Iskele", lat: 35.2667, lng: 33.9333, region: "Eastern" },
 ]
 
-import { MARKETPLACE_CATEGORIES, formatPrice } from "@/lib/constants"
+import { LOCATION_NAMES, MARKETPLACE_CATEGORIES, formatPrice } from "@/lib/constants"
 
 // Upper end of the price filter; at this value the filter means "any price"
 const PRICE_MAX = 50000
 
 export default function MarketplacePage() {
+	return (
+		<Suspense fallback={null}>
+			<MarketplaceContent />
+		</Suspense>
+	)
+}
+
+function MarketplaceContent() {
+	const searchParams = useSearchParams()
+	const savedOnly = searchParams.get("saved") === "1"
+	const toast = useToast()
+	const [quickId, setQuickId] = useState<string | null>(null)
 	const [user, setUser] = useState<User | null>(null)
 	const [userProfile, setUserProfile] = useState<UserProfile | null>(null)
 	const [loading, setLoading] = useState(true)
@@ -214,7 +230,8 @@ export default function MarketplacePage() {
 	// Filter and sort products
 	const filteredProducts = products.filter(product => {
 		const matchesCategory = selectedCategory === "All" || product.category === selectedCategory
-		const matchesLocation = selectedLocation === "All Locations" || product.location === selectedLocation
+		const matchesLocation = savedOnly || selectedLocation === "All Locations" || product.location === selectedLocation
+		if (savedOnly && !favorites.ids.includes(product.id)) return false
 		const matchesSearch = !searchTerm || 
 			product.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
 			product.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -291,7 +308,7 @@ export default function MarketplacePage() {
 	}
 
 	const handleProductClick = (productId: string) => {
-		router.push(`/products/${productId}`)
+		setQuickId(productId)
 	}
 
 	const handleFavoriteClick = (productId: string) => {
@@ -299,7 +316,8 @@ export default function MarketplacePage() {
 			router.push('/auth/login')
 			return
 		}
-		favorites.toggle(productId)
+		const nowSaved = favorites.toggle(productId)
+		toast(nowSaved ? "Saved to your list" : "Removed from saved")
 	}
 
 	const handleMessageClick = (productId: string) => {
@@ -373,7 +391,7 @@ export default function MarketplacePage() {
 
 	const handleLocationDetect = () => {
 		if (!navigator.geolocation) {
-			alert("Geolocation is not supported by this browser.")
+			toast("This browser can’t detect your location. Pick your area instead.")
 			return
 		}
 
@@ -385,10 +403,11 @@ export default function MarketplacePage() {
 				const closestLocation = findClosestLocation(latitude, longitude, locationData)
 				setSelectedLocation(closestLocation.name)
 				localStorage.setItem('selectedLocation', closestLocation.name)
+				toast(`Location detected: ${closestLocation.name}`)
 			},
 			(error) => {
 				console.error("Location detection failed:", error)
-				alert(getLocationErrorMessage(error))
+				toast(getLocationErrorMessage(error))
 			},
 			{
 				enableHighAccuracy: true,
@@ -417,12 +436,13 @@ export default function MarketplacePage() {
 
 	const categoryLabel = (c: string) => (c === "All" ? "Everything" : c)
 	const priceFilterActive = priceRange[0] > 0 || priceRange[1] < PRICE_MAX
+	const quickProduct = quickId ? products.find((p) => p.id === quickId) || null : null
+	const areaLabel = selectedLocation === "All Locations" ? "All of North Cyprus" : selectedLocation
 
-	// Show loading state while initializing
 	if (loading) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-white">
-				<p className="nm-title">Near me</p>
+			<div className="flex min-h-screen items-center justify-center bg-pa-surface" role="status" aria-label="Loading">
+				<span className="t-label-sm tracking-widest text-pa-variant">Near me</span>
 			</div>
 		)
 	}
@@ -430,17 +450,10 @@ export default function MarketplacePage() {
 	if (error) {
 		return (
 			<AppShell active="home">
-				<div className="mx-auto flex max-w-md flex-col items-start gap-4 px-4 py-16">
-					<h1 className="nm-title nm-title--sm">Something went wrong</h1>
-					<p className="text-nm-muted">{error}</p>
-					<button
-						type="button"
-						className="nm-btn nm-btn--dark"
-						onClick={() => {
-							setError(null)
-							window.location.reload()
-						}}
-					>
+				<div className="mx-auto flex max-w-md flex-col items-start gap-4 px-8 py-16">
+					<h1 className="t-headline-md">Something went wrong</h1>
+					<p className="text-pa-variant">{error}</p>
+					<button type="button" className="nm-btn nm-btn--dark" onClick={() => { setError(null); window.location.reload() }}>
 						Try again
 					</button>
 				</div>
@@ -448,57 +461,55 @@ export default function MarketplacePage() {
 		)
 	}
 
+	const listingCount = productsLoading
+		? "Loading listings…"
+		: `${sortedProducts.length} ${sortedProducts.length === 1 ? "listing" : "listings"}${savedOnly ? " saved" : selectedLocation === "All Locations" ? " in North Cyprus" : ` in ${selectedLocation}`}`
+	const bannerImages = Array.from(new Set(sortedProducts.flatMap((p) => getProductImages(p)))).slice(0, 8)
+
 	return (
 		<AppShell
-			active="home"
+			active={savedOnly ? "saved" : "home"}
 			searchValue={searchTerm}
 			onSearch={setSearchTerm}
-			location={selectedLocation === "All Locations" ? "All of North Cyprus" : selectedLocation}
-			onLocationClick={() => setShowLocationPopup(true)}
+			location={areaLabel}
+			areas={LOCATION_NAMES}
+			onAreaSelect={(a) => {
+				setSelectedLocation(a)
+				localStorage.setItem("selectedLocation", a)
+			}}
+			onRedetect={handleLocationDetect}
 		>
-			{/* Categories and filter */}
-			<div className="flex items-center gap-4 border-b border-nm-line px-4 pt-1 md:px-7 xl:px-10">
-				<div className="nm-tabs flex-1 border-b-0" role="tablist" aria-label="Categories">
-					{MARKETPLACE_CATEGORIES.map((c) => (
-						<button
-							key={c}
-							type="button"
-							role="tab"
-							aria-selected={selectedCategory === c}
-							className="nm-tab"
-							onClick={() => setSelectedCategory(c)}
-						>
-							{categoryLabel(c)}
-						</button>
-					))}
-				</div>
-				<button
-					type="button"
-					onClick={() => setShowPriceFilter(true)}
-					className={`flex min-h-11 shrink-0 items-center gap-2 text-[15px] font-bold ${priceFilterActive ? "text-nm-accent" : "text-nm-ink"}`}
-				>
-					<Icon name="filter" size={20} />
-					<span className="hidden sm:inline">Filters</span>
-				</button>
-			</div>
+			<main className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-start gap-4 px-4 py-6 md:px-6 lg:grid-cols-[164px_1fr]">
+				<CategoryCart
+					categories={MARKETPLACE_CATEGORIES.filter((c) => c !== "All")}
+					selected={savedOnly ? "" : selectedCategory}
+					onSelect={(c) => {
+						if (savedOnly) router.push("/")
+						setSelectedCategory(c)
+					}}
+					label={categoryLabel}
+				/>
 
-			<section className="mx-auto max-w-[1200px] px-4 pb-10 pt-5 md:px-7 md:pt-7 xl:box-content xl:px-10 xl:pt-10">
-				<div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-24 gap-y-2 md:mb-8">
-					<h1 className="nm-title">{selectedCategory === "All" ? "Near you" : categoryLabel(selectedCategory)}</h1>
-					<div className="flex items-center gap-4 text-sm text-nm-muted">
-						<span aria-live="polite">
-							{productsLoading
-								? "Loading listings"
-								: `${sortedProducts.length} listing${sortedProducts.length === 1 ? "" : "s"}`}
-							{searchTerm && !productsLoading ? ` for “${searchTerm}”` : ""}
-						</span>
-						<label className="flex items-center gap-1.5">
+				<div className="flex min-w-0 flex-col gap-4">
+					<CategoryBanner
+						images={bannerImages}
+						eyebrow={areaLabel}
+						title={savedOnly ? "Saved" : selectedCategory === "All" ? "Everything" : categoryLabel(selectedCategory)}
+						count={listingCount}
+					/>
+
+					<div className="flex items-center justify-end gap-2">
+						<button
+							type="button"
+							onClick={() => setShowPriceFilter(true)}
+							className={`inline-flex min-h-10 items-center gap-1 rounded-xl px-2 transition-colors hover:bg-pa-low ${priceFilterActive ? "text-pa-primary" : "text-pa-variant"}`}
+						>
+							<Icon name="filter" size={18} />
+							<span className="t-label-lg">{priceFilterActive ? `${formatPrice(priceRange[0])} – ${formatPrice(priceRange[1])}` : "Price"}</span>
+						</button>
+						<label className="inline-flex items-center">
 							<span className="sr-only">Sort by</span>
-							<select
-								value={sortBy}
-								onChange={(e) => setSortBy(e.target.value)}
-								className="min-h-11 cursor-pointer rounded-lg bg-transparent font-bold text-nm-ink outline-none"
-							>
+							<select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="t-label-lg min-h-10 cursor-pointer rounded-xl bg-transparent px-1 text-pa-variant outline-none hover:bg-pa-low">
 								<option value="recent">Newest</option>
 								<option value="price-low">Price: low to high</option>
 								<option value="price-high">Price: high to low</option>
@@ -506,112 +517,120 @@ export default function MarketplacePage() {
 							</select>
 						</label>
 					</div>
-				</div>
 
-				{productsLoading ? (
-					<div className="nm-grid">
-						{Array.from({ length: 8 }).map((_, i) => (
-							<ProductCardSkeleton key={i} />
-						))}
-					</div>
-				) : paginatedProducts.length > 0 ? (
-					<div className="nm-grid">
-						{paginatedProducts.map((product) => (
-							<ProductCard
-								key={product.id}
-								product={product}
-								onProductClick={() => handleProductClick(product.id)}
-								onFavoriteClick={() => handleFavoriteClick(product.id)}
-								onMessageClick={() => handleMessageClick(product.id)}
-								onDeleteClick={() => handleDeleteProduct(product.id)}
-								onUserClick={() => handleUserClick(product.userId)}
-								isOwner={user?.uid === product.userId}
-								isLoggedIn={isLoggedIn}
-								userProfile={userProfile}
-								isFavorited={favorites.isFavorite(product.id)}
-							/>
-						))}
-					</div>
-				) : (
-					<div className="flex flex-col items-start gap-4 rounded-2xl bg-nm-sky px-6 py-10 md:px-10">
-						<h2 className="text-xl font-bold">No listings match</h2>
-						<p className="max-w-prose text-nm-muted">
-							Try another category, clear your search, or widen the area. You can also be the first to sell something here.
-						</p>
-						<div className="flex flex-wrap gap-3">
-							{(searchTerm || selectedCategory !== "All" || priceFilterActive) && (
-								<button
-									type="button"
-									className="nm-btn nm-btn--line"
-									onClick={() => {
-										setSearchTerm("")
-										setSelectedCategory("All")
-										setPriceRange([0, PRICE_MAX])
-									}}
-								>
-									Clear filters
-								</button>
-							)}
-							<button type="button" className="nm-btn nm-btn--dark" onClick={handleCreateListing}>
-								<Icon name="plus" size={18} strokeWidth={2.6} />
-								Sell an item
-							</button>
+				<section aria-label={savedOnly ? "Saved listings" : "Nearby listings"}>
+					{productsLoading ? (
+						<div className="nm-grid">
+							{Array.from({ length: 8 }).map((_, i) => (
+								<ProductCardSkeleton key={i} />
+							))}
 						</div>
-					</div>
-				)}
+					) : paginatedProducts.length > 0 ? (
+						<div className="nm-grid">
+							{paginatedProducts.map((product) => (
+								<ProductCard
+									key={product.id}
+									product={product}
+									onProductClick={() => handleProductClick(product.id)}
+									onFavoriteClick={() => handleFavoriteClick(product.id)}
+									onMessageClick={() => handleMessageClick(product.id)}
+									onDeleteClick={() => handleDeleteProduct(product.id)}
+									onEditClick={() => router.push(`/products/${product.id}/edit`)}
+									onUserClick={() => handleUserClick(product.userId)}
+									isOwner={user?.uid === product.userId}
+									isLoggedIn={isLoggedIn}
+									userProfile={userProfile}
+									isFavorited={favorites.isFavorite(product.id)}
+								/>
+							))}
+						</div>
+					) : (
+						<div className="nm-panel nm-panel--low flex flex-col items-center gap-4 p-8 text-center">
+							<span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-pa-container text-pa-variant">
+								<Icon name={savedOnly ? "heart" : "compassOff"} size={24} />
+							</span>
+							<div className="flex max-w-md flex-col gap-1">
+								<h2 className="t-headline-md text-balance">{savedOnly ? "Nothing saved yet" : "No listings here yet"}</h2>
+								<p className="t-body-md text-pretty text-pa-variant">
+									{savedOnly
+										? "Tap the heart on any listing to keep it here for later."
+										: "Try another category, clear your search, or switch to all of North Cyprus to see more."}
+								</p>
+							</div>
+							{savedOnly ? (
+								<button type="button" className="nm-btn nm-btn--dark" onClick={() => router.push("/")}>
+									Browse listings
+								</button>
+							) : (
+								<div className="flex flex-wrap justify-center gap-2">
+									<button
+										type="button"
+										className="nm-btn nm-btn--dark"
+										onClick={() => {
+											setSearchTerm("")
+											setSelectedCategory("All")
+											setPriceRange([0, PRICE_MAX])
+											setSelectedLocation("All Locations")
+										}}
+									>
+										Show all of North Cyprus
+									</button>
+									<button type="button" className="nm-btn nm-btn--line" onClick={handleCreateListing}>
+										Sell an item
+									</button>
+								</div>
+							)}
+						</div>
+					)}
 
-				{totalPages > 1 && (
-					<nav aria-label="Pages" className="mt-10 flex items-center justify-center gap-2">
-						<button
-							type="button"
-							className="nm-btn nm-btn--line nm-btn--icon"
-							aria-label="Previous page"
-							disabled={currentPage <= 1}
-							onClick={() => handlePageChange(currentPage - 1)}
-						>
-							<Icon name="back" />
-						</button>
-						<span className="px-3 font-bold">
-							{currentPage} / {totalPages}
-						</span>
-						<button
-							type="button"
-							className="nm-btn nm-btn--line nm-btn--icon"
-							aria-label="Next page"
-							disabled={currentPage >= totalPages}
-							onClick={() => handlePageChange(currentPage + 1)}
-						>
-							<Icon name="next" />
-						</button>
-					</nav>
-				)}
-			</section>
+					{totalPages > 1 && (
+						<nav aria-label="Pages" className="mt-8 flex items-center justify-center gap-2">
+							<button type="button" className="nm-btn nm-btn--soft nm-btn--icon" aria-label="Previous page" disabled={currentPage <= 1} onClick={() => handlePageChange(currentPage - 1)}>
+								<Icon name="back" />
+							</button>
+							<span className="t-label-lg px-3 tabular-nums">
+								{currentPage} / {totalPages}
+							</span>
+							<button type="button" className="nm-btn nm-btn--soft nm-btn--icon" aria-label="Next page" disabled={currentPage >= totalPages} onClick={() => handlePageChange(currentPage + 1)}>
+								<Icon name="next" />
+							</button>
+						</nav>
+					)}
+				</section>
+				</div>
+			</main>
+
+			<ItemQuickView
+				product={quickProduct}
+				onClose={() => setQuickId(null)}
+				onMessage={(p) => {
+					setQuickId(null)
+					handleMessageClick(p.id)
+				}}
+				isSaved={quickProduct ? favorites.isFavorite(quickProduct.id) : false}
+				onToggleSave={(p) => handleFavoriteClick(p.id)}
+				isOwner={!!quickProduct && user?.uid === quickProduct.userId}
+				onEdit={(p) => router.push(`/products/${p.id}/edit`)}
+			/>
 
 			{/* Price filter */}
 			<Sheet open={showPriceFilter} onOpenChange={setShowPriceFilter}>
 				<SheetContent className="bg-white">
 					<SheetHeader>
-						<SheetTitle className="nm-title nm-title--sm text-left">Filters</SheetTitle>
+						<SheetTitle className="t-headline-md text-left">Price</SheetTitle>
 					</SheetHeader>
 					<div className="space-y-4 py-8">
-						<Label htmlFor="price-range" className="block text-sm font-bold">
-							Price: {formatPrice(priceRange[0])} to {priceRange[1] >= PRICE_MAX ? "any" : formatPrice(priceRange[1])}
+						<Label htmlFor="price-range" className="t-label-lg block">
+							{formatPrice(priceRange[0])} to {priceRange[1] >= PRICE_MAX ? "any price" : formatPrice(priceRange[1])}
 						</Label>
 						<Slider id="price-range" value={priceRange} onValueChange={setPriceRange} min={0} max={PRICE_MAX} step={250} />
-						<div className="flex justify-between text-xs text-nm-muted">
+						<div className="t-label-sm flex justify-between text-pa-variant">
 							<span>{formatPrice(0)}</span>
 							<span>{formatPrice(PRICE_MAX)}+</span>
 						</div>
 					</div>
-					<div className="flex gap-3">
-						<button
-							type="button"
-							className="nm-btn nm-btn--line flex-1"
-							onClick={() => {
-								setPriceRange([0, PRICE_MAX])
-								setShowPriceFilter(false)
-							}}
-						>
+					<div className="flex gap-2">
+						<button type="button" className="nm-btn nm-btn--line flex-1" onClick={() => { setPriceRange([0, PRICE_MAX]); setShowPriceFilter(false) }}>
 							Reset
 						</button>
 						<button type="button" className="nm-btn nm-btn--dark flex-1" onClick={() => setShowPriceFilter(false)}>

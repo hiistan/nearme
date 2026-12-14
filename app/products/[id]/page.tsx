@@ -13,7 +13,7 @@ import { Icon } from "@/components/nm-icons"
 import { ProductCard, getProductImages, type ProductCardProduct } from "@/components/product-card"
 import { useFavorites } from "@/lib/favorites"
 
-const PASTELS = ["var(--nm-sky)", "var(--nm-mint)", "var(--nm-peach)", "var(--nm-mint)"]
+const PASTELS = ["#F7F3ED", "#F7EFE3", "#F1EDE7", "#F7F3ED"]
 
 export default function ProductDetailPage() {
   const params = useParams()
@@ -172,10 +172,10 @@ export default function ProductDetailPage() {
 
   const gallery = (
     <div className="flex flex-col gap-3">
-      <div className="relative flex h-[340px] items-center justify-center overflow-hidden rounded-2xl bg-nm-sky pl-[42px] md:h-[440px] md:pl-14 xl:h-[520px] xl:pl-16">
+      <div className="relative flex h-[340px] items-center justify-center overflow-hidden rounded-2xl bg-pa-low pl-8 md:h-[440px] md:pl-10 xl:h-[520px]">
         <div
           aria-hidden="true"
-          className="absolute inset-y-0 left-0 flex w-[42px] items-center justify-center whitespace-nowrap bg-nm-ink text-[13px] font-bold text-white [transform:rotate(180deg)] [writing-mode:vertical-rl] md:w-14 md:text-base xl:w-16"
+          className="t-label-sm absolute inset-y-0 left-0 flex w-8 items-center justify-center whitespace-nowrap bg-pa-inverse tracking-wider text-pa-inverse-on [transform:rotate(180deg)] [writing-mode:vertical-rl] md:w-10"
         >
           {tab}
         </div>
@@ -184,7 +184,7 @@ export default function ProductDetailPage() {
           <img
             src={images[imageIndex]}
             alt={product.title}
-            className="h-[82%] w-[82%] object-contain mix-blend-multiply"
+            className="h-full w-full object-cover"
           />
         ) : (
           <div className="flex flex-col items-center gap-2 text-nm-muted">
@@ -206,7 +206,7 @@ export default function ProductDetailPage() {
               type="button"
               aria-label="Previous photo"
               onClick={() => setImageIndex((i) => (i - 1 + images.length) % images.length)}
-              className="absolute left-[54px] top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white md:left-[70px] xl:left-20"
+              className="absolute left-11 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 shadow-sm md:left-14"
             >
               <Icon name="back" />
             </button>
@@ -267,14 +267,14 @@ export default function ProductDetailPage() {
 
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
-              <span className="flex items-center gap-1.5 text-sm text-nm-muted">
-                <Icon name="pin" size={16} />
+              <span className="t-label-sm flex items-center gap-1.5 text-pa-tertiary">
+                <Icon name="pin" size={14} />
                 {product.location || "North Cyprus"}
               </span>
-              <h1 className="text-[22px] font-bold leading-tight md:text-[30px]">{product.title}</h1>
+              <h1 className="font-display text-[24px] font-semibold leading-[30px] tracking-[-0.15px] text-balance md:text-[32px] md:leading-[38px]">{product.title}</h1>
               <div>
-                {showBefore && <span className="block text-sm text-nm-accent">{formatPrice(product.originalPrice)}</span>}
-                <span className="text-[26px] font-bold md:text-[30px]">{formatPrice(product.price)}</span>
+                <span className="font-display text-[28px] font-semibold tabular-nums md:text-[32px]">{formatPrice(product.price)}</span>
+                {showBefore && <span className="t-body-md ml-2 tabular-nums text-pa-primary line-through">{formatPrice(product.originalPrice)}</span>}
               </div>
               {shareNote && <span className="text-sm font-bold" role="status">{shareNote}</span>}
             </div>
@@ -290,8 +290,8 @@ export default function ProductDetailPage() {
               ))}
             </dl>
 
-            <div className="flex items-center gap-3.5 rounded-2xl bg-nm-mint p-4">
-              <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-white font-bold">
+            <div className="flex items-center gap-3.5 rounded-2xl border border-pa-line/50 bg-pa-low p-4">
+              <div className="t-label-lg flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-pa-kraft">
                 {product.sellerProfile?.avatar ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={product.sellerProfile.avatar} alt="" className="h-full w-full object-cover" />
@@ -317,7 +317,7 @@ export default function ProductDetailPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <h2 className="text-lg font-bold">About this item</h2>
+              <h2 className="t-title-md">About this item</h2>
               <p className="max-w-[62ch] whitespace-pre-line leading-relaxed">{product.description || "No description yet."}</p>
             </div>
           </div>

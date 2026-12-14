@@ -12,14 +12,42 @@ const config: Config = {
   	extend: {
   		colors: {
   			nm: {
-  				ink: '#161616',
-  				accent: '#FF5151',
-  				sky: '#E3F8FF',
-  				mint: '#DCFAFB',
-  				peach: '#FFE8DF',
-  				muted: '#5A5F6B',
-  				line: '#E6E8EC',
-  				field: '#F3F5F8'
+  				ink: '#1C1C18',
+  				accent: '#95002A',
+  				sky: '#F7F3ED',
+  				mint: '#F1EDE7',
+  				peach: '#E6CBA8',
+  				muted: '#5B4041',
+  				line: '#EADBD8',
+  				field: '#F7F3ED'
+  			},
+  			pa: {
+  				surface: '#FDF9F3',
+  				lowest: '#FFFFFF',
+  				low: '#F7F3ED',
+  				container: '#F1EDE7',
+  				high: '#EBE8E2',
+  				highest: '#E6E2DC',
+  				dim: '#DDDAD4',
+  				ink: '#1C1C18',
+  				variant: '#5B4041',
+  				outline: '#8F6F70',
+  				line: '#E3BDBF',
+  				primary: '#95002A',
+  				'primary-c': '#BE123C',
+  				secondary: '#9B4500',
+  				'secondary-c': '#FD8A42',
+  				tertiary: '#00524B',
+  				inverse: '#31302D',
+  				'inverse-on': '#F4F0EA',
+  				'inverse-primary': '#FFB2B7',
+  				kraft: '#E6CBA8',
+  				'kraft-lid': '#EDD5B6',
+  				interior: '#F7EFE3',
+  				error: '#BA1A1A',
+  				'error-c': '#FFDAD6',
+  				'surface-variant': '#FFDADB',
+  				scrim: '#000000'
   			},
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
@@ -73,7 +101,9 @@ const config: Config = {
   			}
   		},
   		fontFamily: {
-  			sans: ['var(--font-open-sans)', 'Open Sans', 'system-ui', 'sans-serif']
+  			sans: ['var(--pa-body)', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+  			display: ['var(--pa-display)', 'Fraunces', 'serif'],
+  			label: ['var(--pa-mono)', 'IBM Plex Mono', 'monospace']
   		},
   		borderRadius: {
   			lg: 'var(--radius)',
