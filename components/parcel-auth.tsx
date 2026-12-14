@@ -313,8 +313,7 @@ function NeighbourhoodScene() {
 const PHOTO_FRONT = "/auth/package-front.webp"
 const PHOTO_RIGHT = "/auth/package-angle-right.webp"
 const PHOTO_LEFT = "/auth/package-angle-left.webp"
-// The walk takes ~8s, the pickup finishes around 9s, then the package comes up at 10s
-const INTRO_MS = 10000
+const INTRO_MS = 3000
 
 export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: ParcelAuthProps) {
   const [phase, setPhase] = useState<"intro" | "package">(mode === "reset" ? "package" : "intro")
@@ -473,13 +472,6 @@ export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: Parce
             <div className="flex w-full items-end justify-center">
               <NeighbourhoodScene />
             </div>
-            <button
-              type="button"
-              onClick={reveal}
-              className="absolute bottom-6 right-6 z-20 inline-flex min-h-10 items-center rounded-full bg-white/80 px-4 text-[14px] font-semibold text-[#5B4041] shadow-sm backdrop-blur transition-colors hover:bg-white hover:text-[#1C1C18]"
-            >
-              Skip intro
-            </button>
           </section>
         )}
 

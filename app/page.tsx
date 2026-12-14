@@ -479,7 +479,7 @@ function MarketplaceContent() {
 			}}
 			onRedetect={handleLocationDetect}
 		>
-			<main className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-start gap-4 px-4 py-6 md:px-6 lg:ml-0 lg:grid-cols-[132px_1fr] lg:gap-5 lg:pl-3">
+			<main className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-start gap-4 px-4 py-6 md:px-6 lg:grid-cols-[164px_1fr]">
 				<CategoryCart
 					categories={MARKETPLACE_CATEGORIES.filter((c) => c !== "All")}
 					selected={savedOnly ? "" : selectedCategory}
