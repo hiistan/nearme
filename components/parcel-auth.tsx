@@ -12,8 +12,6 @@ import Link from "next/link"
 import { fraunces, jakarta, plexMono } from "@/lib/fonts"
 import { LOCATION_NAMES } from "@/lib/constants"
 import "@/app/auth/parcel-auth.css"
-import { bootIntro } from "@/lib/boot-intro"
-import { NearMeSplash } from "@/components/near-me-splash"
 
 
 export type AuthMode = "login" | "signup" | "reset"
@@ -314,6 +312,9 @@ const PHOTO_FRONT = "/auth/package-front.webp"
 const PHOTO_RIGHT = "/auth/package-angle-right.webp"
 const PHOTO_LEFT = "/auth/package-angle-left.webp"
 // He lifts the parcel at 3.55s and the lift ends at 4.35s; the package page comes up right then
+// Module state resets on every page load, so a refresh before sign in plays the walk again
+let introPlayedThisLoad = false
+
 const INTRO_MS = 4350
 
 /** The walking-to-pickup scene: wordmark on top, the street grounded at the bottom */
@@ -336,42 +337,8 @@ function PickupIntroScene({ hidden = false }: { hidden?: boolean }) {
   )
 }
 
-/**
- * The site's load screen on every full page load (refresh).
- * Signed out ("before you access the site"): the pickup walk plays, then the package page comes up.
- * Signed in: just the quick "near me" wordmark.
- * While sign-in state is still being checked, the wordmark shows.
- */
-export function BootIntro({ access, onDone }: { access: "checking" | "signed-in" | "signed-out"; onDone: () => void }) {
-  const [hidden, setHidden] = useState(false)
-  const shownAt = useRef(Date.now())
-
-  useEffect(() => {
-    if (access === "checking") return
-    const walk = access === "signed-out"
-    // Wordmark: stay at least ~0.7s so it reads, then fade
-    const wait = walk ? INTRO_MS : Math.max(0, 700 - (Date.now() - shownAt.current))
-    const fade = setTimeout(() => {
-      setHidden(true)
-      bootIntro.finish()
-    }, wait)
-    const end = setTimeout(onDone, wait + (walk ? 480 : 320))
-    return () => {
-      clearTimeout(fade)
-      clearTimeout(end)
-    }
-  }, [access, onDone])
-
-  if (access !== "signed-out") return <NearMeSplash hidden={hidden} />
-  return (
-    <div className={`pa-root ${fraunces.variable} ${jakarta.variable} ${plexMono.variable} fixed inset-0 z-[100] font-[family-name:var(--pa-body)] text-[#1C1C18] antialiased`} role="status" aria-label="Loading Near Me">
-      <PickupIntroScene hidden={hidden} />
-    </div>
-  )
-}
-
 export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: ParcelAuthProps) {
-  const [phase, setPhase] = useState<"waiting" | "intro" | "package">(() => (mode === "reset" || bootIntro.isDone() ? "package" : "waiting"))
+  const [phase, setPhase] = useState<"intro" | "package">(() => (mode === "reset" || introPlayedThisLoad ? "package" : "intro"))
   const [introRun, setIntroRun] = useState(0)
   const [formOpen, setFormOpen] = useState(mode !== "login")
   const [tab, setTab] = useState<"login" | "signup">(mode === "signup" ? "signup" : "login")
@@ -391,6 +358,7 @@ export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: Parce
 
   const reveal = useCallback(() => {
     if (timer.current) clearTimeout(timer.current)
+    introPlayedThisLoad = true
     setPhase("package")
   }, [])
 
@@ -403,23 +371,17 @@ export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: Parce
     timer.current = setTimeout(reveal, INTRO_MS)
   }, [reveal])
 
-  // The pickup intro itself plays as the site's load screen (see BootIntro in the auth gate).
-  // The package rises as soon as that intro finishes.
+  // The walk plays once at the start of the site (first load or a refresh of the sign-in page).
+  // It's marked as played only when it finishes, so React's double start-up in dev can't skip it,
+  // and moving between sign in and sign up afterwards doesn't replay it.
   useEffect(() => {
-    if (phase !== "waiting") return
-    if (bootIntro.isDone()) {
-      setPhase("package")
-      return
-    }
-    return bootIntro.subscribe(() => setPhase("package"))
-  }, [phase])
-
-  useEffect(
-    () => () => {
+    if (phase !== "intro") return
+    timer.current = setTimeout(reveal, INTRO_MS)
+    return () => {
       if (timer.current) clearTimeout(timer.current)
-    },
-    [],
-  )
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Focus the first field when the label opens
   useEffect(() => {

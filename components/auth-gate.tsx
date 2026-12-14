@@ -1,11 +1,9 @@
 "use client"
 
-import React, { useCallback, useEffect, useState } from "react"
+import React, { useEffect, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { onAuthStateChanged, type User } from "firebase/auth"
 import { auth } from "@/app/firebase"
-import { BootIntro } from "@/components/parcel-auth"
-import { bootIntro } from "@/lib/boot-intro"
 
 const AUTH_ROUTE_PREFIX = "/auth"
 
@@ -19,9 +17,6 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const [isReady, setIsReady] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [redirecting, setRedirecting] = useState(false)
-  // Load screen on every full page load: the pickup walk when signed out, the wordmark when signed in
-  const [booting, setBooting] = useState(() => !bootIntro.isDone())
-  const endBoot = useCallback(() => setBooting(false), [])
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
@@ -55,34 +50,12 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     setRedirecting(false)
   }, [isReady, user, pathname, router])
 
-  return (
-    <>
-      <GateContent isReady={isReady} redirecting={redirecting} user={user} pathname={pathname}>
-        {children}
-      </GateContent>
-      {booting && <BootIntro access={!isReady ? "checking" : user ? "signed-in" : "signed-out"} onDone={endBoot} />}
-    </>
-  )
-}
-
-function GateContent({
-  isReady,
-  redirecting,
-  user,
-  pathname,
-  children,
-}: {
-  isReady: boolean
-  redirecting: boolean
-  user: User | null
-  pathname: string
-  children: React.ReactNode
-}) {
   // Prevent flashing content while auth state is resolving or redirecting
   if (!isReady || redirecting) {
     return (
-      // Same cream as the pickup intro, so a signed-out load flows straight into the animation
-      <div className="min-h-[100dvh] bg-[#FDF9F3]" role="status" aria-label="Loading" />
+      <div className="flex min-h-screen items-center justify-center bg-white" role="status" aria-label="Loading">
+        <p className="nm-title">Near me</p>
+      </div>
     )
   }
 
@@ -94,3 +67,5 @@ function GateContent({
 
   return <>{children}</>
 }
+
+
