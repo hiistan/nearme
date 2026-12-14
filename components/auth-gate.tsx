@@ -19,7 +19,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const [isReady, setIsReady] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [redirecting, setRedirecting] = useState(false)
-  // The pickup intro is the load screen for every full page load
+  // Load screen on every full page load: the pickup walk when signed out, the wordmark when signed in
   const [booting, setBooting] = useState(() => !bootIntro.isDone())
   const endBoot = useCallback(() => setBooting(false), [])
 
@@ -60,7 +60,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       <GateContent isReady={isReady} redirecting={redirecting} user={user} pathname={pathname}>
         {children}
       </GateContent>
-      {booting && <BootIntro onDone={endBoot} />}
+      {booting && <BootIntro access={!isReady ? "checking" : user ? "signed-in" : "signed-out"} onDone={endBoot} />}
     </>
   )
 }

@@ -13,6 +13,7 @@ import { fraunces, jakarta, plexMono } from "@/lib/fonts"
 import { LOCATION_NAMES } from "@/lib/constants"
 import "@/app/auth/parcel-auth.css"
 import { bootIntro } from "@/lib/boot-intro"
+import { NearMeSplash } from "@/components/near-me-splash"
 
 
 export type AuthMode = "login" | "signup" | "reset"
@@ -312,7 +313,8 @@ function NeighbourhoodScene() {
 const PHOTO_FRONT = "/auth/package-front.webp"
 const PHOTO_RIGHT = "/auth/package-angle-right.webp"
 const PHOTO_LEFT = "/auth/package-angle-left.webp"
-const INTRO_MS = 4900
+// He lifts the parcel at 3.55s and the lift ends at 4.35s; the package page comes up right then
+const INTRO_MS = 4350
 
 /** The walking-to-pickup scene: wordmark on top, the street grounded at the bottom */
 function PickupIntroScene({ hidden = false }: { hidden?: boolean }) {
@@ -335,29 +337,38 @@ function PickupIntroScene({ hidden = false }: { hidden?: boolean }) {
 }
 
 /**
- * The site's load screen: the pickup intro plays over everything on every full page load (refresh),
- * signed in or not. Then it fades away to reveal the app, or the package page when signed out.
+ * The site's load screen on every full page load (refresh).
+ * Signed out ("before you access the site"): the pickup walk plays, then the package page comes up.
+ * Signed in: just the quick "near me" wordmark.
+ * While sign-in state is still being checked, the wordmark shows.
  */
-export function BootIntro({ onDone }: { onDone: () => void }) {
+export function BootIntro({ access, onDone }: { access: "checking" | "signed-in" | "signed-out"; onDone: () => void }) {
   const [hidden, setHidden] = useState(false)
+  const shownAt = useRef(Date.now())
+
   useEffect(() => {
+    if (access === "checking") return
+    const walk = access === "signed-out"
+    // Wordmark: stay at least ~0.7s so it reads, then fade
+    const wait = walk ? INTRO_MS : Math.max(0, 700 - (Date.now() - shownAt.current))
     const fade = setTimeout(() => {
       setHidden(true)
       bootIntro.finish()
-    }, INTRO_MS)
-    const end = setTimeout(onDone, INTRO_MS + 480)
+    }, wait)
+    const end = setTimeout(onDone, wait + (walk ? 480 : 320))
     return () => {
       clearTimeout(fade)
       clearTimeout(end)
     }
-  }, [onDone])
+  }, [access, onDone])
+
+  if (access !== "signed-out") return <NearMeSplash hidden={hidden} />
   return (
     <div className={`pa-root ${fraunces.variable} ${jakarta.variable} ${plexMono.variable} fixed inset-0 z-[100] font-[family-name:var(--pa-body)] text-[#1C1C18] antialiased`} role="status" aria-label="Loading Near Me">
       <PickupIntroScene hidden={hidden} />
     </div>
   )
 }
-
 
 export function ParcelAuth({ mode, onLogin, onSignup, onGoogle, onReset }: ParcelAuthProps) {
   const [phase, setPhase] = useState<"waiting" | "intro" | "package">(() => (mode === "reset" || bootIntro.isDone() ? "package" : "waiting"))
